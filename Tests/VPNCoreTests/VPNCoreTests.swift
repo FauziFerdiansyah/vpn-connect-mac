@@ -142,6 +142,12 @@ final class VPNCoreTests: XCTestCase {
         XCTAssertNil(parseLatestRelease(Data("not json".utf8), assetSuffix: ".dmg"))
     }
 
+    func testReleaseHighlights() {
+        let body = "## What's new\n- **Faster** updates\n* Fixed `bug`\nplain line\n- third\n- fourth\n- fifth"
+        XCTAssertEqual(releaseHighlights(body), ["Faster updates", "Fixed bug", "third", "fourth"])
+        XCTAssertEqual(releaseHighlights(""), [])
+    }
+
     func testChartMath() {
         XCTAssertEqual(ChartMath.lens(0), 0, accuracy: 1e-9)
         XCTAssertEqual(ChartMath.lens(1), 1, accuracy: 1e-9)

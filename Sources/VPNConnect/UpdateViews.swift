@@ -207,3 +207,45 @@ struct InstallingOverlay: View {
         .accessibilityElement(children: .combine)
     }
 }
+
+/// Shown once after the app starts on a newer version: what changed, with a close button.
+struct UpdatedCard: View {
+    let version: String
+    let highlights: [String]
+    let close: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                TurboSnail(size: 38)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(L("Berhasil diperbarui ke versi \(version)", "Updated to version \(version)")).font(.callout.weight(.semibold))
+                    Text(L("Pengaturan dan akun kamu tetap seperti sebelumnya.", "Your settings and account are unchanged.")).font(.caption).foregroundStyle(Theme.inkMuted)
+                }
+                Spacer(minLength: 6)
+                Button(action: close) {
+                    Image(systemName: "xmark").font(.caption.weight(.bold)).frame(width: 22, height: 22)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Theme.inkMuted)
+                .accessibilityLabel(L("Tutup", "Close"))
+            }
+            if !highlights.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(Array(highlights.enumerated()), id: \.offset) { _, line in
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Circle().fill(Theme.accentStrong).frame(width: 5, height: 5)
+                            Text(line).font(.caption).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+                .padding(.leading, 4)
+                .transition(.opacity)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .glass(RoundedRectangle(cornerRadius: 18))
+        .animation(.easeOut(duration: 0.3), value: highlights)
+    }
+}

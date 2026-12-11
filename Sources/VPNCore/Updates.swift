@@ -50,3 +50,13 @@ public func isNewerVersion(_ candidate: String, than current: String) -> Bool {
     }
     return false
 }
+
+/// The bullet points of a release body, without Markdown emphasis, for a short "what's new" list.
+public func releaseHighlights(_ body: String, limit: Int = 4) -> [String] {
+    body.split(whereSeparator: \.isNewline)
+        .map { $0.trimmingCharacters(in: .whitespaces) }
+        .filter { $0.hasPrefix("- ") || $0.hasPrefix("* ") }
+        .map { String($0.dropFirst(2)).replacingOccurrences(of: "**", with: "").replacingOccurrences(of: "`", with: "") }
+        .prefix(limit)
+        .map { $0 }
+}

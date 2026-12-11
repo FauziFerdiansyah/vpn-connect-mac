@@ -27,6 +27,8 @@ final class Updater: ObservableObject {
     /// What the updater is doing inside `.downloading`: fetching, a short "done" beat at 100%, then checking the file.
     @Published private(set) var verifying = false
     @Published private(set) var downloadDone = false
+    /// Set once after the app starts on a newer version than last time; the panel shows what changed.
+    @Published var justUpdated: (version: String, highlights: [String])?
     @Published var autoUpdate: Bool { didSet { UserDefaults.standard.set(autoUpdate, forKey: "autoUpdate") } }
 
     static let latestURL = URL(string: "https://api.github.com/repos/FauziFerdiansyah/vpn-connect-mac/releases/latest")!
@@ -44,6 +46,7 @@ final class Updater: ObservableObject {
     }
 
     func start() {
+        announceIfUpdated()
         Task {
             try? await Task.sleep(for: .seconds(10))
             await check()
@@ -77,6 +80,26 @@ final class Updater: ObservableObject {
         lastRelease = release
     }
     #endif
+
+    /// Compares this version with the one that ran last time, so updates installed any way (in-app or by hand)
+    /// are announced once, with the release's highlights from GitHub.
+    private func announceIfUpdated() {
+        let defaults = UserDefaults.standard
+        let previous = defaults.string(forKey: "lastRunVersion")
+        defaults.set(currentVersion, forKey: "lastRunVersion")
+        guard let previous, isNewerVersion(currentVersion, than: previous) else { return }
+        justUpdated = (currentVersion, [])
+        let version = currentVersion
+        Task {
+            var request = URLRequest(url: URL(string: "https://api.github.com/repos/FauziFerdiansyah/vpn-connect-mac/releases/tags/v\(version)")!, timeoutInterval: 20)
+            request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+            request.setValue("VPNConnect-mac/\(version)", forHTTPHeaderField: "User-Agent")
+            guard let (data, _) = try? await URLSession.shared.data(for: request),
+                  let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let body = json["body"] as? String, justUpdated?.version == version else { return }
+            justUpdated = (version, releaseHighlights(body))
+        }
+    }
 
     var available: ReleaseInfo? {
         switch state {
