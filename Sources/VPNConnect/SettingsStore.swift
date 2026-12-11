@@ -76,8 +76,8 @@ final class SettingsStore: ObservableObject {
         willSet { currentLanguage = newValue }
         didSet { d.set(language.rawValue, forKey: "language") }
     }
-    @Published var password: String { didSet { Keychain.set(password, "password") } }
-    @Published var totpSeed: String { didSet { Keychain.set(totpSeed, "totp-seed") } }
+    @Published var password: String { didSet { Secrets.set(password, "password") } }
+    @Published var totpSeed: String { didSet { Secrets.set(totpSeed, "totp-seed") } }
     @Published var launchAtLogin: Bool
     /// Bumped by the menu bar panel's log button so the settings window scrolls to the log.
     @Published var logRevealRequests = 0
@@ -101,8 +101,8 @@ final class SettingsStore: ObservableObject {
         theme = AppTheme(rawValue: d.string(forKey: "theme") ?? "") ?? .system
         windowOpacity = min(max(d.double(forKey: "windowOpacity"), 0.3), 1)
         language = currentLanguage
-        password = Keychain.get("password")
-        totpSeed = Keychain.get("totp-seed")
+        password = Secrets.get("password")
+        totpSeed = Secrets.get("totp-seed")
         launchAtLogin = SMAppService.mainApp.status == .enabled
     }
 

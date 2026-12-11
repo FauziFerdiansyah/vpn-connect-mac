@@ -69,7 +69,7 @@ struct SettingsView: View {
                     Text(L("Belum siap tersambung", "Not ready to connect")).font(.title3.weight(.semibold))
                 }
                 Text(L("Masih kurang: \(settings.missing.joined(separator: ", ")).", "Still missing: \(settings.missing.joined(separator: ", "))."))
-                Text(L("Minta berkas profil .ovpn, nama pengguna, kata sandi, dan seed TOTP ke admin VPN, lalu isi di bawah. Kata sandi dan seed TOTP disimpan di Keychain.", "Ask the VPN admin for the .ovpn profile, username, password, and TOTP seed, then fill them in below. Password and TOTP seed are stored in the Keychain."))
+                Text(L("Minta berkas profil .ovpn, nama pengguna, kata sandi, dan seed TOTP ke admin VPN, lalu isi di bawah. Kata sandi dan seed TOTP disimpan terenkripsi di Mac ini.", "Ask the VPN admin for the .ovpn profile, username, password, and TOTP seed, then fill them in below. Password and TOTP seed are stored encrypted on this Mac."))
                     .foregroundStyle(Theme.inkMuted)
                 if !settings.sudoReady, settings.openvpnPath != nil {
                     Text(L("OpenVPN perlu berjalan sebagai admin. Pasang izinnya sekali; macOS akan meminta kata sandi admin.", "OpenVPN has to run as admin. Install the permission once; macOS asks for the admin password."))
@@ -325,56 +325,46 @@ struct BackupSection: View {
         working = false
     }
 
+    /// Same look as the "update complete" popup: snail on top, centered title, a glass card, centered buttons.
     func sheet(_ mode: Mode) -> some View {
         let export = mode == .export
         let ready = !working && passphrase.count >= (export ? Backup.minPassphrase : 1)
-        return VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 14) {
-                ZStack {
-                    Circle().fill(Theme.accentGradient)
-                    Image(systemName: export ? "lock.fill" : "tray.and.arrow.down.fill")
-                        .font(.system(size: 20, weight: .semibold)).foregroundStyle(Theme.onAccent)
-                }
-                .frame(width: 46, height: 46)
-                .shadow(color: Theme.accent.opacity(0.4), radius: 10, y: 3)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(export ? L("Ekspor cadangan", "Export backup") : L("Impor cadangan", "Import backup")).font(.title3.weight(.bold))
-                    Text(export ? L("Kunci berkas .vpnc dengan kata sandi", "Lock the .vpnc file with a passphrase") : L("Buka berkas .vpnc dari perangkat lain", "Open a .vpnc file from another device"))
-                        .font(.callout).foregroundStyle(Theme.inkMuted)
-                }
+        return VStack(spacing: 14) {
+            TurboSnail(size: 88)
+                .shadow(color: Theme.accent.opacity(0.35), radius: 16)
+            VStack(spacing: 4) {
+                Text(export ? L("Ekspor cadangan", "Export backup") : L("Impor cadangan", "Import backup")).font(.title2.weight(.bold))
+                Text(export ? L("Kunci berkas .vpnc dengan kata sandi", "Lock the .vpnc file with a passphrase") : L("Buka berkas .vpnc dari perangkat lain", "Open a .vpnc file from another device"))
+                    .font(.callout.weight(.medium)).foregroundStyle(Theme.inkMuted).multilineTextAlignment(.center)
             }
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 10) {
                 PassphraseField(text: $passphrase, placeholder: export ? L("Buat kata sandi", "Create a passphrase") : L("Kata sandi berkas", "File passphrase"), submit: {
                     if ready { export ? runExport() : runImport() }
                 })
-                if export {
-                    HStack(spacing: 6) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    if export {
                         Image(systemName: passphrase.count >= Backup.minPassphrase ? "checkmark.circle.fill" : "circle")
                             .foregroundStyle(passphrase.count >= Backup.minPassphrase ? Theme.accentStrong : Theme.inkMuted)
-                        Text(L("Minimal \(Backup.minPassphrase) karakter. Catat kata sandinya; tanpa itu berkas tidak bisa dibuka.",
-                               "At least \(Backup.minPassphrase) characters. Write it down; the file cannot be opened without it."))
+                    } else {
+                        Circle().fill(Theme.accentStrong).frame(width: 6, height: 6)
                     }
-                    .font(.caption).foregroundStyle(Theme.inkMuted)
-                    .animation(.easeOut(duration: 0.2), value: passphrase.count >= Backup.minPassphrase)
-                } else {
-                    Text(L("Pakai kata sandi yang dibuat saat ekspor. Pengaturan di Mac ini akan diganti isi cadangan.",
-                           "Use the passphrase made when exporting. The settings on this Mac will be replaced by the backup."))
-                        .font(.caption).foregroundStyle(Theme.inkMuted).fixedSize(horizontal: false, vertical: true)
+                    Text(export
+                         ? L("Minimal \(Backup.minPassphrase) karakter. Catat kata sandinya; tanpa itu berkas tidak bisa dibuka.", "At least \(Backup.minPassphrase) characters. Write it down; the file cannot be opened without it.")
+                         : L("Pakai kata sandi yang dibuat saat ekspor. Pengaturan di Mac ini akan diganti isi cadangan.", "Use the passphrase made when exporting. The settings on this Mac will be replaced by the backup."))
+                        .font(.callout).fixedSize(horizontal: false, vertical: true)
                 }
+                .animation(.easeOut(duration: 0.2), value: passphrase.count >= Backup.minPassphrase)
             }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .glass(RoundedRectangle(cornerRadius: 16))
             if let message, !message.ok {
-                HStack(spacing: 6) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                    Text(message.text)
-                }
-                .font(.callout).foregroundStyle(Theme.danger)
-                .transition(.opacity)
+                Text(message.text).font(.callout).foregroundStyle(Theme.danger).multilineTextAlignment(.center).transition(.opacity)
             }
             HStack(spacing: 10) {
                 Button(L("Batal", "Cancel")) { self.mode = nil }
                     .buttonStyle(GlassButtonStyle())
                     .keyboardShortcut(.cancelAction)
-                Spacer()
                 Button {
                     export ? runExport() : runImport()
                 } label: {
@@ -388,11 +378,12 @@ struct BackupSection: View {
                 .disabled(!ready)
                 .opacity(ready || working ? 1 : 0.5)
             }
+            .padding(.top, 2)
         }
         .padding(24)
-        .frame(width: 400)
+        .frame(width: 340)
         .foregroundStyle(Theme.ink)
-        .background(Backdrop(glow: 0.8).ignoresSafeArea())
+        .background(Backdrop(glow: 1).ignoresSafeArea())
         .animation(.easeOut(duration: 0.2), value: message?.text)
     }
 

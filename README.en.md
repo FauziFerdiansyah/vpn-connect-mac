@@ -41,7 +41,7 @@ All three share the same login method, reconnect behavior, and look.
 ## Privacy
 
 - No accounts, analytics, ads, or trackers. No third-party dependencies.
-- The password and TOTP seed are stored only in the macOS Keychain.
+- The password and TOTP seed are stored in an encrypted file (AES-GCM) in the app's folder, readable only by your Mac account.
 - Credentials reach OpenVPN over a local management socket and are never written to an auth file.
 - The DMG on the Releases page is empty: it contains nobody's account, server, or certificates.
 

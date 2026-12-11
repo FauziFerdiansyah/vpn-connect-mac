@@ -41,7 +41,7 @@ Ketiganya memakai cara login, perilaku sambung ulang, dan tampilan yang sama.
 ## Privasi
 
 - Tidak ada akun, analitik, iklan, atau pelacak. Tidak ada dependensi pihak ketiga.
-- Password dan TOTP seed hanya disimpan di Keychain macOS.
+- Password dan TOTP seed disimpan di berkas terenkripsi (AES-GCM) di folder app yang hanya bisa dibaca akun Mac kamu.
 - Kredensial dikirim ke OpenVPN lewat socket management lokal, tidak pernah ditulis sebagai file auth.
 - DMG di halaman Releases kosong: tidak berisi akun, server, atau sertifikat siapa pun.
 
