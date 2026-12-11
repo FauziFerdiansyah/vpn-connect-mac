@@ -67,3 +67,15 @@ public func localizedHighlight(_ line: String, indonesian: Bool) -> String {
     guard parts.count == 2 else { return line }
     return (indonesian ? parts[1] : parts[0]).trimmingCharacters(in: .whitespaces)
 }
+
+/// Parses latest.json, the small manifest attached to every release. It is fetched as a release download, which is
+/// not subject to the GitHub API's 60-requests-per-hour limit for anonymous clients.
+public func parseReleaseManifest(_ data: Data) -> ReleaseInfo? {
+    struct Manifest: Decodable { let version: String; let asset: String; let url: URL; let sha256: String?; let notes: String?; let page: URL? }
+    guard let m = try? JSONDecoder().decode(Manifest.self, from: data),
+          m.url.absoluteString.hasPrefix("https://github.com/FauziFerdiansyah/") else { return nil }
+    let sha = m.sha256?.lowercased()
+    let valid = sha.map { $0.count == 64 && $0.allSatisfy(\.isHexDigit) } ?? false
+    return ReleaseInfo(version: m.version.hasPrefix("v") ? String(m.version.dropFirst()) : m.version, notes: m.notes ?? "",
+                       pageURL: m.page ?? m.url, assetURL: m.url, assetName: m.asset, sha256: valid ? sha : nil)
+}

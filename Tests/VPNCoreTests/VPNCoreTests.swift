@@ -142,6 +142,18 @@ final class VPNCoreTests: XCTestCase {
         XCTAssertNil(parseLatestRelease(Data("not json".utf8), assetSuffix: ".dmg"))
     }
 
+    func testParsesReleaseManifest() {
+        let json = """
+        {"version":"1.0.9","asset":"VPN-Connect-1.0.9.dmg","url":"https://github.com/FauziFerdiansyah/vpn-connect-mac/releases/download/v1.0.9/VPN-Connect-1.0.9.dmg",
+         "sha256":"957AFC53D439C20080BDBA837E3247589D7E470AB5EDAB52E2738E6759A31A5A","notes":"- a / b","page":"https://github.com/FauziFerdiansyah/vpn-connect-mac/releases/tag/v1.0.9"}
+        """
+        let r = parseReleaseManifest(Data(json.utf8))
+        XCTAssertEqual(r?.version, "1.0.9")
+        XCTAssertEqual(r?.sha256, "957afc53d439c20080bdba837e3247589d7e470ab5edab52e2738e6759a31a5a")
+        XCTAssertEqual(r?.notes, "- a / b")
+        XCTAssertNil(parseReleaseManifest(Data(json.replacingOccurrences(of: "https://github.com/FauziFerdiansyah/", with: "https://evil.example/").utf8)))
+    }
+
     func testReleaseHighlights() {
         let body = "## What's new\n- **Faster** updates\n* Fixed `bug`\nplain line\n- third\n- fourth\n- fifth"
         XCTAssertEqual(releaseHighlights(body), ["Faster updates", "Fixed bug", "third", "fourth"])

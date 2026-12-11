@@ -13,7 +13,7 @@ Native macOS app (SwiftUI, Swift Package, no third-party dependencies) for the O
 - Debug build: `swift build`
 - App bundle: `Scripts/build-app.sh` (output `build/VPN Connect.app`), add `--install` to copy into /Applications
 - Run: `open "build/VPN Connect.app"`
-- Release DMG (universal arm64 + x86_64): `Scripts/make-dmg.sh` (output `build/VPN-Connect-<version>.dmg`), then `gh release create v<version> build/VPN-Connect-<version>.dmg`. Version comes from `Resources/Info.plist`.
+- Release: bump the version in `Resources/Info.plist`, write release notes (first bullets are shown in the app after an update, "English / Indonesian" per line), then `Scripts/release.sh notes.md`. It builds the universal DMG and publishes it with `latest.json`, the manifest the in-app updater reads.
 
 ## Security and operational notes
 - Password and TOTP seed live in `~/Library/Application Support/VPNConnect/secrets.bin`, AES-GCM encrypted with the key in `secrets.key` next to it (folder 0700, files 0600), see `Secrets` in Keychain.swift. Not the Keychain: the self-signed release certificate has no Team ID, so the Keychain would prompt after every update. Versions before 1.0.8 used the Keychain; `Secrets` migrates and deletes those items once. Never write secrets to logs or UserDefaults. Credentials reach OpenVPN over the management socket, never an auth file.

@@ -32,6 +32,25 @@ final class Updater: ObservableObject {
     @Published var autoUpdate: Bool { didSet { UserDefaults.standard.set(autoUpdate, forKey: "autoUpdate") } }
 
     static let latestURL = URL(string: "https://api.github.com/repos/FauziFerdiansyah/vpn-connect-mac/releases/latest")!
+    static let manifestURL = URL(string: "https://github.com/FauziFerdiansyah/vpn-connect-mac/releases/latest/download/latest.json")!
+    static func tagManifestURL(_ version: String) -> URL {
+        URL(string: "https://github.com/FauziFerdiansyah/vpn-connect-mac/releases/download/v\(version)/latest.json")!
+    }
+
+    private func get(_ url: URL) async -> Data? {
+        var request = URLRequest(url: url, timeoutInterval: 20)
+        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        request.setValue("VPNConnect-mac/\(currentVersion)", forHTTPHeaderField: "User-Agent")
+        guard let (data, response) = try? await URLSession.shared.data(for: request), (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        return data
+    }
+
+    /// latest.json first (no rate limit); the GitHub API only for releases made before the manifest existed.
+    private func fetchLatest() async -> ReleaseInfo? {
+        if let data = await get(Self.manifestURL), let release = parseReleaseManifest(data) { return release }
+        guard let data = await get(Self.latestURL) else { return nil }
+        return parseLatestRelease(data, assetSuffix: ".dmg")
+    }
     static let resumeMarker = NSHomeDirectory() + "/Library/Application Support/VPNConnect/resume-after-update"
     private var staged: URL?
     /// The release being installed, kept for the installing screen after the state moves on.
@@ -97,12 +116,12 @@ final class Updater: ObservableObject {
             UpdatedWindow.show()
         }
         Task {
-            var request = URLRequest(url: URL(string: "https://api.github.com/repos/FauziFerdiansyah/vpn-connect-mac/releases/tags/v\(version)")!, timeoutInterval: 20)
-            request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-            request.setValue("VPNConnect-mac/\(version)", forHTTPHeaderField: "User-Agent")
-            guard let (data, _) = try? await URLSession.shared.data(for: request),
-                  let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let body = json["body"] as? String, justUpdated?.version == version else { return }
+            var body = await get(Self.tagManifestURL(version)).flatMap(parseReleaseManifest)?.notes
+            if body == nil, let data = await get(URL(string: "https://api.github.com/repos/FauziFerdiansyah/vpn-connect-mac/releases/tags/v\(version)")!),
+               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                body = json["body"] as? String
+            }
+            guard let body, justUpdated?.version == version else { return }
             justUpdated = (version, releaseHighlights(body))
         }
     }
@@ -120,24 +139,16 @@ final class Updater: ObservableObject {
         default: break
         }
         state = .checking
-        var request = URLRequest(url: Self.latestURL, timeoutInterval: 20)
-        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        request.setValue("VPNConnect-mac/\(currentVersion)", forHTTPHeaderField: "User-Agent")
-        do {
-            let (data, response) = try await URLSession.shared.data(for: request)
-            guard (response as? HTTPURLResponse)?.statusCode == 200, let release = parseLatestRelease(data, assetSuffix: ".dmg") else {
-                state = .failed(L("Info rilis di GitHub tidak terbaca.", "Could not read the release info on GitHub."))
-                return
-            }
-            guard isNewerVersion(release.version, than: currentVersion) else {
-                state = .upToDate
-                return
-            }
-            state = .available(release)
-            if autoUpdate { await download(release) }
-        } catch {
-            state = .failed(L("Tidak bisa mengecek pembaruan: \(error.localizedDescription)", "Could not check for updates: \(error.localizedDescription)"))
+        guard let release = await fetchLatest() else {
+            state = .failed(L("Tidak bisa mengecek pembaruan. Periksa koneksi internet lalu coba lagi.", "Could not check for updates. Check the internet connection and try again."))
+            return
         }
+        guard isNewerVersion(release.version, than: currentVersion) else {
+            state = .upToDate
+            return
+        }
+        state = .available(release)
+        if autoUpdate { await download(release) }
     }
 
     /// Clicking "Update now": downloads if needed, then installs right away.
