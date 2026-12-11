@@ -22,7 +22,9 @@ Scripts/build-app.sh
 open "build/VPN Connect.app"
 ```
 
-App ditandatangani dengan identitas Apple Development pertama di Keychain Anda, atau ad-hoc kalau tidak ada. Menyambung butuh `brew install openvpn`.
+Build Anda ditandatangani ad-hoc (tanpa sertifikat), dan itu cukup untuk mencoba app. Menyambung butuh `brew install openvpn`.
+
+Rilis resmi ditandatangani maintainer dengan sertifikat proyek "VPN Connect Release". Pembaruan otomatis di app hanya menerima versi baru yang ditandatangani sertifikat yang sama, jadi build ad-hoc Anda tidak akan diperbarui otomatis dari halaman Releases; pasang rilis resminya kalau ingin mencoba alur pembaruan. Jangan menandatangani build dengan identitas Apple Development, karena nama sertifikatnya memuat email Apple ID Anda.
 
 ## Alur pull request
 

@@ -197,7 +197,7 @@ final class Updater: ObservableObject {
             guard newInfo?["CFBundleIdentifier"] as? String == Bundle.main.bundleIdentifier,
                   newInfo?["CFBundleShortVersionString"] as? String == release.version,
                   await runTool("/usr/bin/codesign", ["--verify", "--deep", "--strict", target.path]).status == 0,
-                  let newTeam = await signingTeam(target), newTeam == (await signingTeam(current)) else {
+                  await sameSigner(target, current) else {
                 try? FileManager.default.removeItem(at: target)
                 throw UpdateError(L("Tanda tangan app baru tidak cocok dengan app ini; tidak dipasang.", "The new app's signature does not match this app; not installed."))
             }
@@ -207,6 +207,22 @@ final class Updater: ObservableObject {
         } catch {
             state = .failed((error as? UpdateError)?.message ?? L("Pembaruan gagal: \(error.localizedDescription)", "Update failed: \(error.localizedDescription)"))
         }
+    }
+
+    /// The new app must be signed by the same certificate as this one (or the same Apple team).
+    private func sameSigner(_ new: URL, _ current: URL) async -> Bool {
+        if let a = await leafCertificate(new), let b = await leafCertificate(current), a == b { return true }
+        if let a = await signingTeam(new), a != "not set", a == (await signingTeam(current)) { return true }
+        return false
+    }
+
+    /// SHA-256 of the signing (leaf) certificate, or nil for ad-hoc signatures.
+    private func leafCertificate(_ app: URL) async -> String? {
+        let prefix = FileManager.default.temporaryDirectory.appendingPathComponent("vpnconnect-cert-\(UUID().uuidString)-").path
+        defer { try? FileManager.default.removeItem(atPath: prefix + "0"); try? FileManager.default.removeItem(atPath: prefix + "1"); try? FileManager.default.removeItem(atPath: prefix + "2") }
+        guard await runTool("/usr/bin/codesign", ["-d", "--extract-certificates=\(prefix)", app.path]).status == 0,
+              let der = FileManager.default.contents(atPath: prefix + "0") else { return nil }
+        return SHA256.hash(data: der).map { String(format: "%02x", $0) }.joined()
     }
 
     private func signingTeam(_ app: URL) async -> String? {

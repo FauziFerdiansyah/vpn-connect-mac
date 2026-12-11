@@ -18,8 +18,13 @@ cp "$BIN" "$APP/Contents/MacOS/VPNConnect"
 cp "$ICON" Resources/snail.png Resources/snail-turbo-strip.png Resources/menubar/*.png "$APP/Contents/Resources/"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 
-# A stable signing identity keeps Keychain access from prompting again after every rebuild.
-IDENTITY="$(security find-identity -v -p codesigning | awk -F'"' '/Apple Development/ {print $2; exit}')"
+# Releases are signed with the project's own "VPN Connect Release" certificate (no Apple ID, no email in the
+# signature). A stable identity keeps Keychain access from prompting after every update, and the in-app updater
+# only accepts a new version signed with the same certificate. Without it, the build is ad-hoc signed.
+IDENTITY="${SIGN_IDENTITY:-}"
+if [[ -z "$IDENTITY" ]] && security find-identity -p codesigning | grep -q '"VPN Connect Release"'; then
+    IDENTITY="VPN Connect Release"
+fi
 codesign --force --sign "${IDENTITY:--}" "$APP"
 echo "Built $APP (signed with: ${IDENTITY:-ad-hoc})"
 
