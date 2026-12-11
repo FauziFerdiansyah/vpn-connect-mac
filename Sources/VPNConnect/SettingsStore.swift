@@ -122,6 +122,53 @@ final class SettingsStore: ObservableObject {
     }
 
     /// Theme and whole-window opacity. Set per window, not on NSApp: the status item must keep following the menu bar so its icon stays legible.
+    // MARK: Backup (.vpnc)
+
+    /// Everything a new Mac, Windows PC, or Android phone needs, ready to be encrypted into a .vpnc file.
+    func makeBackup() -> BackupData {
+        var backup = BackupData()
+        backup.exportedFrom = "macos"
+        backup.exportedAt = ISO8601DateFormatter().string(from: Date())
+        backup.server.host = host.trimmingCharacters(in: .whitespaces)
+        backup.server.port = port
+        backup.server.proto = proto
+        backup.account.username = username
+        backup.account.password = password
+        backup.account.totpSeed = totpSeed
+        if let content = try? String(contentsOfFile: profilePath, encoding: .utf8) {
+            backup.profile = .init(name: (profilePath as NSString).lastPathComponent, content: content)
+        }
+        backup.preferences.autoConnect = autoConnect
+        backup.preferences.autoReconnect = autoReconnect
+        backup.preferences.theme = theme.rawValue
+        backup.preferences.language = language.rawValue
+        return backup
+    }
+
+    /// Replaces the current setup with a backup. The profile is written to this app's own folder, readable only by you.
+    func apply(_ backup: BackupData) throws {
+        if let profile = backup.profile, !profile.content.isEmpty {
+            let dir = NSHomeDirectory() + "/Library/Application Support/VPNConnect/profiles"
+            try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            let safe = (profile.name as NSString).lastPathComponent.filter { $0.isLetter || $0.isNumber || "._- ".contains($0) }
+            let name = safe.isEmpty || safe.hasPrefix(".") ? "profile.ovpn" : safe
+            let path = dir + "/" + name
+            try Data(profile.content.utf8).write(to: URL(fileURLWithPath: path), options: .atomic)
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: path)
+            profilePath = path
+        }
+        host = backup.server.host
+        port = backup.server.port
+        proto = ["tcp-client", "udp"].contains(backup.server.proto) ? backup.server.proto : "tcp-client"
+        username = backup.account.username
+        password = backup.account.password
+        totpSeed = backup.account.totpSeed
+        autoConnect = backup.preferences.autoConnect
+        autoReconnect = backup.preferences.autoReconnect
+        if let theme = AppTheme(rawValue: backup.preferences.theme) { self.theme = theme }
+        if let language = AppLanguage(rawValue: backup.preferences.language) { self.language = language }
+    }
+
     func applyTheme() {
         for window in NSApp?.windows ?? [] where !window.className.contains("StatusBar") {
             window.appearance = theme.appearance

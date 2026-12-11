@@ -6,6 +6,8 @@ Native macOS app (SwiftUI, Swift Package, no third-party dependencies) for the O
 - `Sources/VPNCore`: pure logic (TOTP, management protocol parsing, rate series, CLI script importer, theme tokens). Unit tested.
 - `Sources/VPNConnect`: app. `VPNController` runs `sudo -n openvpn` and drives it through the management unix socket in `~/Library/Application Support/VPNConnect/mgmt.sock`.
 
+- `VPNCore/Backup.swift` + `BackupSection` in SettingsView: export/import of the whole setup as an encrypted `.vpnc` file (AES-256-CBC + HMAC-SHA256, PBKDF2-HMAC-SHA256 key). The format is shared with the Windows and Android apps; spec in `docs/vpnc-format.md`, and `Tests/VPNCoreTests/Resources/*.vpnc` must keep opening.
+
 ## Commands
 - Tests: `swift test`
 - Debug build: `swift build`

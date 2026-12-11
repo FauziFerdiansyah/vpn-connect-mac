@@ -33,6 +33,7 @@ Ketiganya memakai cara login, perilaku sambung ulang, dan tampilan yang sama.
 - **Sambung ulang otomatis.** Ganti WiFi atau bangun dari sleep langsung memicu sambung ulang lewat jaringan baru, dengan jeda bertahap (0, 2, 5, 10, 20, 30, 60 detik). Saat jaringan hilang, aplikasi menunggu sampai jaringan kembali.
 - **Panel menu bar** dengan sakelar sambung dan grafik unduh/unggah 60 detik terakhir yang bergerak mulus. Ikon siput di menu bar menunjukkan status: titik hijau saat tersambung, merah saat terputus.
 - **Pembaruan otomatis.** Versi baru di halaman Releases diunduh di latar belakang dan dipasang sendiri saat VPN tidak tersambung, tanpa instal ulang manual. Unduhan diverifikasi dengan hash SHA-256 dari GitHub dan tanda tangan app, dan VPN tersambung lagi setelah app dibuka ulang.
+- **Cadangan `.vpnc`.** Ekspor server, akun, seed TOTP, dan profil `.ovpn` ke satu berkas terenkripsi (dikunci kata sandi buatan kamu), lalu impor di laptop baru. Berkasnya bisa dibuka VPN Connect di Mac, Windows, dan Android ([format](docs/vpnc-format.md)).
 - **Log aplikasi** yang bisa disalin, berguna saat bertanya ke admin VPN.
 - **Bahasa Inggris dan Indonesia**, dipilih dari dropdown di Pengaturan (bawaannya English, atau ikuti bahasa sistem).
 - **Tema terang, gelap, dan otomatis**, transparansi jendela bisa diatur.

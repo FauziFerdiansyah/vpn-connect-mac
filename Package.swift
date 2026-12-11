@@ -7,6 +7,6 @@ let package = Package(
     targets: [
         .target(name: "VPNCore"),
         .executableTarget(name: "VPNConnect", dependencies: ["VPNCore"]),
-        .testTarget(name: "VPNCoreTests", dependencies: ["VPNCore"]),
+        .testTarget(name: "VPNCoreTests", dependencies: ["VPNCore"], resources: [.copy("Resources")]),
     ]
 )

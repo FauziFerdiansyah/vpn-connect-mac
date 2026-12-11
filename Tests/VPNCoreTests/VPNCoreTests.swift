@@ -148,6 +148,52 @@ final class VPNCoreTests: XCTestCase {
         XCTAssertEqual(releaseHighlights(""), [])
     }
 
+    private func fixture(_ name: String) throws -> Data {
+        try Data(contentsOf: XCTUnwrap(Bundle.module.url(forResource: "Resources/\(name)", withExtension: nil)))
+    }
+
+    func testPBKDF2MatchesPublishedVectors() throws {
+        let hex = { (d: Data) in d.map { String(format: "%02x", $0) }.joined() }
+        XCTAssertEqual(hex(try Backup.pbkdf2SHA256(password: Data("password".utf8), salt: Data("salt".utf8), iterations: 1, length: 32)),
+                       "120fb6cffcf8b32c43e7225256c4f837a86548c92ccc35480805987cb70be17b")
+        XCTAssertEqual(hex(try Backup.pbkdf2SHA256(password: Data("password".utf8), salt: Data("salt".utf8), iterations: 4096, length: 32)),
+                       "c5e478d59288c841aa530db6845c4c8d962893a001ce4e11a4963873aa98134a")
+    }
+
+    func testOpensReferenceAndWindowsVpncFiles() throws {
+        // reference.vpnc comes from Python + OpenSSL following the spec; windows.vpnc from the Windows app's code.
+        let reference = try Backup.decrypt(fixture("reference.vpnc"), passphrase: "correct horse battery staple")
+        XCTAssertEqual(reference.server.host, "vpn.example.com")
+        XCTAssertEqual(reference.account.password, "p@ss=word#1")
+        XCTAssertEqual(reference.profile?.name, "client.ovpn")
+        XCTAssertTrue(reference.preferences.autoConnect)
+        let windows = try Backup.decrypt(fixture("windows.vpnc"), passphrase: "correct horse battery staple")
+        XCTAssertEqual(windows.exportedFrom, "windows")
+        XCTAssertEqual(windows.server.proto, "udp")
+        XCTAssertEqual(windows.account.username, "from-windows")
+        XCTAssertNil(windows.profile)
+        XCTAssertEqual(windows.preferences.language, "id")
+        XCTAssertThrowsError(try Backup.decrypt(fixture("reference.vpnc"), passphrase: "wrong passphrase!")) {
+            XCTAssertEqual($0 as? BackupError, .wrongPassphrase)
+        }
+    }
+
+    func testBackupRoundTripsAndDetectsTampering() throws {
+        var data = BackupData()
+        data.exportedFrom = "macos"
+        data.server.host = "vpn.example.com"
+        data.account.password = "secret \"quoted\" ü"
+        data.profile = .init(name: "a.ovpn", content: "client\n")
+        let file = try Backup.encrypt(data, passphrase: "long enough pass", iterations: 1000)
+        let text = String(decoding: file, as: UTF8.self)
+        XCTAssertFalse(text.contains("secret"))
+        XCTAssertFalse(text.contains("vpn.example.com"))
+        XCTAssertEqual(try Backup.decrypt(file, passphrase: "long enough pass"), data)
+        let tampered = Data(text.replacingOccurrences(of: "\"data\" : \"", with: "\"data\" : \"AAAA").utf8)
+        XCTAssertThrowsError(try Backup.decrypt(tampered, passphrase: "long enough pass"))
+        XCTAssertThrowsError(try Backup.decrypt(Data("{}".utf8), passphrase: "x")) { XCTAssertEqual($0 as? BackupError, .notBackup) }
+    }
+
     func testChartMath() {
         XCTAssertEqual(ChartMath.lens(0), 0, accuracy: 1e-9)
         XCTAssertEqual(ChartMath.lens(1), 1, accuracy: 1e-9)

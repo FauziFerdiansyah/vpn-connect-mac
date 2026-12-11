@@ -33,6 +33,7 @@ All three share the same login method, reconnect behavior, and look.
 - **Automatic reconnect.** Switching Wi-Fi or waking from sleep reconnects over the new network right away, with growing pauses between attempts (0, 2, 5, 10, 20, 30, 60 seconds). When the network is gone, the app waits until it comes back.
 - **Menu bar panel** with the connect switch and a smoothly moving download/upload chart for the last 60 seconds. The snail icon in the menu bar shows the state: green dot when connected, red when disconnected.
 - **Automatic updates.** New versions on the Releases page download in the background and install by themselves while the VPN is off, with no manual reinstall. Downloads are checked against GitHub's SHA-256 hash and the app signature, and the VPN reconnects after the app restarts.
+- **`.vpnc` backups.** Export the server, account, TOTP seed, and `.ovpn` profile into one encrypted file (locked with a passphrase you choose), then import it on a new computer. The file opens in VPN Connect on Mac, Windows, and Android ([format](docs/vpnc-format.md)).
 - **Copyable app log**, handy when asking the VPN admin for help.
 - **English and Indonesian**, chosen from a dropdown in Settings (English by default, or follow the system language).
 - **Light, dark, and automatic theme**, with adjustable window transparency.

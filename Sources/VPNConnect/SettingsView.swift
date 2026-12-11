@@ -18,6 +18,7 @@ struct SettingsView: View {
             serverSection
             accountSection
             behaviorSection
+            BackupSection()
             Section(L("Tampilan", "Appearance")) {
                 Picker(L("Tema", "Theme"), selection: $settings.theme) {
                     ForEach(AppTheme.allCases) { Text($0.label).tag($0) }
@@ -259,4 +260,155 @@ private struct LogSection: View {
         }
     }
 
+}
+
+/// Export and import of the whole setup as an encrypted .vpnc file, to move to another Mac, a Windows PC,
+/// or (later) an Android phone.
+private struct BackupSection: View {
+    @ObservedObject private var settings = SettingsStore.shared
+    @State private var mode: Mode?
+    @State private var passphrase = ""
+    @State private var confirm = ""
+    @State private var working = false
+    @State private var message: (ok: Bool, text: String)?
+    @State private var pendingFile: Data?
+
+    enum Mode: Identifiable {
+        case export, `import`
+        var id: Int { self == .export ? 0 : 1 }
+    }
+
+    var body: some View {
+        Section(L("Cadangan", "Backup")) {
+            Text(L("Pindahkan server, akun, seed TOTP, dan profil .ovpn ke laptop lain. Berkas .vpnc dienkripsi dengan kata sandi yang kamu buat, dan bisa dibuka VPN Connect di Mac, Windows, maupun Android.",
+                   "Move the server, account, TOTP seed, and .ovpn profile to another computer. The .vpnc file is encrypted with a passphrase you choose and opens in VPN Connect on Mac, Windows, and Android."))
+                .font(.callout).foregroundStyle(Theme.inkMuted)
+            HStack {
+                if let message {
+                    Image(systemName: message.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                        .foregroundStyle(message.ok ? Theme.accentStrong : Theme.danger)
+                    Text(message.text).font(.callout).foregroundStyle(message.ok ? Theme.ink : Theme.danger)
+                }
+                Spacer()
+                Button(L("Impor…", "Import…"), action: chooseImport)
+                Button(L("Ekspor…", "Export…")) { reset(); mode = .export }
+            }
+        }
+        .sheet(item: $mode) { mode in sheet(mode) }
+    }
+
+    private func reset() {
+        passphrase = ""
+        confirm = ""
+        message = nil
+        working = false
+    }
+
+    @ViewBuilder private func sheet(_ mode: Mode) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 10) {
+                Image(systemName: mode == .export ? "lock.doc.fill" : "doc.badge.arrow.up.fill")
+                    .font(.title2).foregroundStyle(Theme.accentStrong)
+                Text(mode == .export ? L("Ekspor cadangan", "Export backup") : L("Impor cadangan", "Import backup"))
+                    .font(.title3.weight(.semibold))
+            }
+            Text(mode == .export
+                 ? L("Buat kata sandi untuk mengunci berkas ini, minimal \(Backup.minPassphrase) karakter. Kata sandi ini tidak disimpan di mana pun; tanpanya berkas tidak bisa dibuka.",
+                     "Create a passphrase to lock this file, at least \(Backup.minPassphrase) characters. It is not stored anywhere; without it the file cannot be opened.")
+                 : L("Masukkan kata sandi yang dipakai saat berkas ini diekspor. Pengaturan di Mac ini akan diganti isi cadangan.",
+                     "Enter the passphrase used when this file was exported. The settings on this Mac will be replaced by the backup."))
+                .font(.callout).foregroundStyle(Theme.inkMuted).fixedSize(horizontal: false, vertical: true)
+            SecureField(L("Kata sandi cadangan", "Backup passphrase"), text: $passphrase)
+            if mode == .export {
+                SecureField(L("Ulangi kata sandi", "Repeat passphrase"), text: $confirm)
+            }
+            if let message, !message.ok {
+                Text(message.text).font(.callout).foregroundStyle(Theme.danger)
+            }
+            HStack {
+                if working {
+                    Spinner(size: 16)
+                    Text(mode == .export ? L("Mengenkripsi…", "Encrypting…") : L("Membuka…", "Opening…")).font(.callout).foregroundStyle(Theme.inkMuted)
+                }
+                Spacer()
+                Button(L("Batal", "Cancel")) { self.mode = nil }.keyboardShortcut(.cancelAction)
+                Button(mode == .export ? L("Ekspor", "Export") : L("Impor", "Import")) {
+                    mode == .export ? runExport() : runImport()
+                }
+                .keyboardShortcut(.defaultAction)
+                .buttonStyle(AccentButtonStyle())
+                .disabled(working || passphrase.count < (mode == .export ? Backup.minPassphrase : 1) || (mode == .export && confirm != passphrase))
+            }
+        }
+        .padding(22)
+        .frame(width: 420)
+    }
+
+    private func runExport() {
+        let backup = settings.makeBackup()
+        let secret = passphrase
+        working = true
+        message = nil
+        Task {
+            let file = await Task.detached { try? Backup.encrypt(backup, passphrase: secret) }.value
+            working = false
+            guard let file else {
+                message = (false, L("Cadangan tidak bisa dibuat.", "Could not create the backup."))
+                return
+            }
+            mode = nil
+            let panel = NSSavePanel()
+            panel.allowedContentTypes = [.init(filenameExtension: Backup.fileExtension) ?? .data]
+            panel.nameFieldStringValue = "VPN-Connect-\(Date().formatted(.iso8601.year().month().day())).vpnc"
+            guard panel.runModal() == .OK, let url = panel.url else { return }
+            do {
+                try file.write(to: url, options: .atomic)
+                try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+                message = (true, L("Cadangan tersimpan: \(url.lastPathComponent)", "Backup saved: \(url.lastPathComponent)"))
+            } catch {
+                message = (false, L("Berkas tidak bisa disimpan: \(error.localizedDescription)", "Could not save the file: \(error.localizedDescription)"))
+            }
+        }
+    }
+
+    private func chooseImport() {
+        reset()
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.init(filenameExtension: Backup.fileExtension) ?? .data]
+        panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let url = panel.url, let data = try? Data(contentsOf: url) else { return }
+        pendingFile = data
+        mode = .import
+    }
+
+    private func runImport() {
+        guard let file = pendingFile else { return }
+        let secret = passphrase
+        working = true
+        message = nil
+        Task {
+            let result = await Task.detached { () -> Result<BackupData, Error> in
+                Result { try Backup.decrypt(file, passphrase: secret) }
+            }.value
+            working = false
+            switch result {
+            case .success(let backup):
+                do {
+                    try settings.apply(backup)
+                    mode = nil
+                    pendingFile = nil
+                    let from = ["macos": "Mac", "windows": "Windows", "android": "Android"][backup.exportedFrom] ?? backup.exportedFrom
+                    message = (true, L("Cadangan dari \(from) dipasang.", "Backup from \(from) restored."))
+                } catch {
+                    message = (false, L("Cadangan tidak bisa dipasang: \(error.localizedDescription)", "Could not restore the backup: \(error.localizedDescription)"))
+                }
+            case .failure(let error):
+                switch error as? BackupError {
+                case .wrongPassphrase: message = (false, L("Kata sandi salah, atau berkasnya rusak.", "Wrong passphrase, or the file is damaged."))
+                case .unsupported: message = (false, L("Berkas ini dibuat versi VPN Connect yang lebih baru. Perbarui app ini dulu.", "This file was made by a newer VPN Connect. Update this app first."))
+                default: message = (false, L("Ini bukan berkas cadangan VPN Connect yang valid.", "This is not a valid VPN Connect backup file."))
+                }
+            }
+        }
+    }
 }
