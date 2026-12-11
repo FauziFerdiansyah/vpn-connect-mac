@@ -47,7 +47,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 MainActor.assumeIsolated { SettingsStore.shared.applyTheme() }
             }
         }
-        Task { await VPNController.shared.launch() }
+        Task {
+            await SettingsStore.shared.checkSudo()
+            await VPNController.shared.launch()
+        }
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {

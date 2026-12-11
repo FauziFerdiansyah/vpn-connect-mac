@@ -68,6 +68,9 @@ final class SettingsStore: ObservableObject {
     /// Bumped by the menu bar panel's log button so the settings window scrolls to the log.
     @Published var logRevealRequests = 0
     @Published var launchAtLoginError: String?
+    /// Whether `sudo -n` may start openvpn. Assumed true until the first check so the setup card does not flash.
+    @Published var sudoReady = true
+    @Published var sudoError: String?
 
     private init() {
         d.register(defaults: ["proto": "tcp-client", "autoReconnect": true, "closeCLI": true, "windowOpacity": 1.0, "cliScriptPath": Self.defaultCLIScript])
@@ -100,6 +103,7 @@ final class SettingsStore: ObservableObject {
         if password.isEmpty { out.append(L("kata sandi", "password")) }
         if TOTP.code(seed: totpSeed) == nil { out.append("seed TOTP") }
         if openvpnPath == nil { out.append(L("openvpn (pasang dengan brew install openvpn)", "openvpn (install with brew install openvpn)")) }
+        else if !sudoReady { out.append(L("izin menjalankan OpenVPN", "permission to run OpenVPN")) }
         return out
     }
 
@@ -109,6 +113,31 @@ final class SettingsStore: ObservableObject {
             window.appearance = theme.appearance
             window.alphaValue = windowOpacity
         }
+    }
+
+    func checkSudo() async {
+        guard let bin = openvpnPath else { return }
+        sudoReady = await runTool("/usr/bin/sudo", ["-n", "-l", bin]).status == 0
+    }
+
+    /// One-time setup for Macs without the vpn-m1 CLI: a sudoers rule that lets this user start openvpn without a
+    /// password, validated with visudo before it is installed. macOS asks for the admin password.
+    func installSudoRule() async {
+        guard let bin = openvpnPath else { return }
+        let user = NSUserName()
+        guard user.range(of: "^[A-Za-z0-9._-]+$", options: .regularExpression) != nil,
+              bin.range(of: "^[A-Za-z0-9/._-]+$", options: .regularExpression) != nil else {
+            sudoError = L("Nama pengguna atau lokasi openvpn berisi karakter yang tidak didukung.", "The user name or openvpn location contains unsupported characters.")
+            return
+        }
+        let script = "set -e; t=$(mktemp); printf '%s ALL=(root) NOPASSWD: %s\\n' \(user) \(bin) > \"$t\"; "
+            + "/usr/sbin/visudo -cf \"$t\" >/dev/null; mkdir -p /etc/sudoers.d; "
+            + "install -m 0440 -o root -g wheel \"$t\" /etc/sudoers.d/vpnconnect; rm -f \"$t\""
+        let result = await runTool("/usr/bin/osascript", ["-e", "do shell script \"\(script.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\""))\" with administrator privileges"], timeout: 120)
+        await checkSudo()
+        sudoError = sudoReady ? nil : result.output.contains("-128")
+            ? L("Dibatalkan.", "Cancelled.")
+            : L("Izin belum terpasang: \(result.output.trimmingCharacters(in: .whitespacesAndNewlines))", "Permission not installed: \(result.output.trimmingCharacters(in: .whitespacesAndNewlines))")
     }
 
     func setLaunchAtLogin(_ on: Bool) {

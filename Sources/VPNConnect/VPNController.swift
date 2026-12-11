@@ -266,7 +266,8 @@ final class VPNController: ObservableObject {
         for raw in text.split(whereSeparator: \.isNewline) {
             let line = stripOpenVPNTimestamp(String(raw))
             if line.hasPrefix("sudo:") {
-                haltMessage = L("sudo menolak menjalankan openvpn tanpa kata sandi. Jalankan setup-mac.sh di folder vpn-connect supaya aturan sudoers terpasang, lalu coba lagi.", "sudo refused to run openvpn without a password. Run setup-mac.sh in the vpn-connect folder to install the sudoers rule, then try again.")
+                haltMessage = L("sudo menolak menjalankan openvpn tanpa kata sandi. Buka Pengaturan lalu klik Pasang izin OpenVPN.", "sudo refused to run openvpn without a password. Open Settings and click Install OpenVPN permission.")
+                Task { await settings.checkSudo() }
             }
             logCounter += 1
             logs.append(LogLine(id: logCounter, time: Date(), text: line))

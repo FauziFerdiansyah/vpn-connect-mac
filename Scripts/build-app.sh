@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
 # Builds build/VPN Connect.app (set APP_DIR to build elsewhere). Pass --install to copy it into /Applications.
+# UNIVERSAL=1 builds for both Apple Silicon and Intel, as the release DMG does.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 APP="${APP_DIR:-build}/VPN Connect.app"
 ICON="Resources/AppIcon.icns"
 
-swift build -c release
-BIN="$(swift build -c release --show-bin-path)/VPNConnect"
+ARCHS=()
+[[ "${UNIVERSAL:-0}" == 1 ]] && ARCHS=(--arch arm64 --arch x86_64)
+swift build -c release ${ARCHS[@]+"${ARCHS[@]}"}
+BIN="$(swift build -c release ${ARCHS[@]+"${ARCHS[@]}"} --show-bin-path)/VPNConnect"
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"

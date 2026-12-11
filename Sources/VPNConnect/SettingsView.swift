@@ -70,6 +70,13 @@ struct SettingsView: View {
                 Text(L("Masih kurang: \(settings.missing.joined(separator: ", ")).", "Still missing: \(settings.missing.joined(separator: ", "))."))
                 Text(L("Kalau CLI vpn-m1 sudah terpasang di Mac ini, server, akun, dan profilnya bisa disalin langsung dari skripnya. Kata sandi dan seed TOTP disimpan di Keychain.", "If the vpn-m1 CLI is set up on this Mac, its server, account, and profile can be copied straight from the script. Password and TOTP seed are stored in the Keychain."))
                     .foregroundStyle(Theme.inkMuted)
+                if !settings.sudoReady, settings.openvpnPath != nil {
+                    Text(L("OpenVPN perlu berjalan sebagai admin. Pasang izinnya sekali; macOS akan meminta kata sandi admin.", "OpenVPN has to run as admin. Install the permission once; macOS asks for the admin password."))
+                        .foregroundStyle(Theme.inkMuted)
+                    Button(L("Pasang izin OpenVPN", "Install OpenVPN permission")) { Task { await settings.installSudoRule() } }
+                        .buttonStyle(AccentButtonStyle())
+                    if let error = settings.sudoError { Text(error).foregroundStyle(Theme.danger) }
+                }
                 Button(L("Impor dari CLI", "Import from CLI"), action: runImport).buttonStyle(AccentButtonStyle())
                 importFeedback
             }
