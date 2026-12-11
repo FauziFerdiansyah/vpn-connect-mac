@@ -78,15 +78,16 @@ enum UpdateSnapshots {
         FileHandle.standardError.write(Data("rendering to \(dir)\n".utf8))
         let release = ReleaseInfo(version: "1.0.2", notes: "", pageURL: URL(string: "https://example.com")!,
                                   assetURL: URL(string: "https://example.com/a.dmg")!, assetName: "a.dmg", sha256: nil)
-        let steps: [(String, Updater.State, Double?, Bool)] = [
-            ("available", .available(release), nil, false),
-            ("downloading", .downloading(release), 0.63, false),
-            ("verifying", .downloading(release), nil, true),
-            ("ready", .ready(release), nil, false),
+        let steps: [(String, Updater.State, Double?, Bool, Bool)] = [
+            ("available", .available(release), nil, false, false),
+            ("downloading", .downloading(release), 0.63, false, false),
+            ("done", .downloading(release), 1, false, true),
+            ("verifying", .downloading(release), nil, true, false),
+            ("ready", .ready(release), nil, false, false),
         ]
         for dark in [false, true] {
-            for (name, state, progress, verifying) in steps {
-                Updater.shared.simulate(state, progress: progress, received: 15_204_352, total: 24_117_248, verifying: verifying)
+            for (name, state, progress, verifying, done) in steps {
+                Updater.shared.simulate(state, progress: progress, received: 15_204_352, total: 24_117_248, verifying: verifying, done: done)
                 save(UpdateCard(release: release).padding(16).frame(width: 360).background(Backdrop(glow: 1)), dark: dark, name: "card-\(name)-\(dark ? "dark" : "light")", dir: dir)
             }
             Updater.shared.simulate(.installing, release: release)

@@ -4,8 +4,6 @@ import VPNCore
 
 struct SettingsView: View {
     @ObservedObject private var settings = SettingsStore.shared
-    @ObservedObject private var vpn = VPNController.shared
-    @ObservedObject private var updater = Updater.shared
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -36,8 +34,8 @@ struct SettingsView: View {
                        "Now \(Int(((1 - settings.windowOpacity) * 100).rounded()))%. This whole window and the menu bar panel turn see-through, text and buttons included."))
                     .font(.callout).foregroundStyle(Theme.inkMuted)
             }
-            updateSection
-            logSection.id("log")
+            UpdateSection()
+            LogSection().id("log")
             Section {
                 LabeledContent {
                     Button(L("Keluar dari VPN Connect", "Quit VPN Connect")) { NSApp.terminate(nil) }
@@ -49,7 +47,7 @@ struct SettingsView: View {
         }
         .formStyle(.grouped)
         .scrollContentBackground(.hidden)
-        .themedBackground(glow: 0.6)
+        .stillBackground(glow: 0.6)
         .tint(Theme.accentStrong)
         .frame(minWidth: 520, minHeight: 480)
         .onChange(of: settings.logRevealRequests, initial: true) { _, requests in
@@ -135,85 +133,6 @@ struct SettingsView: View {
         }
     }
 
-    private var updateSection: some View {
-        Section(L("Pembaruan", "Updates")) {
-            LabeledContent(L("Versi saat ini", "Current version"), value: updater.currentVersion)
-            Toggle(isOn: $updater.autoUpdate) {
-                Text(L("Perbarui otomatis", "Update automatically"))
-                Text(L("Versi baru diunduh di latar belakang dan dipasang saat VPN tidak tersambung. App dibuka ulang sendiri.", "New versions download in the background and install while the VPN is off. The app restarts by itself."))
-            }
-            if case .downloading = updater.state {
-                SnailTrack(progress: updater.verifying ? nil : updater.progress, snail: 26).padding(.vertical, 4)
-            }
-            HStack {
-                Text(updateStatus).foregroundStyle(isUpdateFailure ? Theme.danger : Theme.inkMuted)
-                Spacer()
-                if updater.available != nil {
-                    Button(L("Perbarui sekarang", "Update now")) { Task { await updater.updateNow() } }
-                        .disabled({ if case .downloading = updater.state { return true }; return false }())
-                }
-                Button(L("Cek update", "Check for updates")) { Task { await updater.check() } }
-                    .disabled(updater.state == .checking || updater.state == .installing)
-            }
-        }
-    }
-
-    private var isUpdateFailure: Bool {
-        if case .failed = updater.state { return true }
-        return false
-    }
-
-    private var updateStatus: String {
-        switch updater.state {
-        case .idle: return L("Belum dicek", "Not checked yet")
-        case .checking: return L("Mengecek…", "Checking…")
-        case .upToDate: return L("Sudah versi terbaru", "You have the latest version")
-        case .available(let r): return L("Versi \(r.version) tersedia", "Version \(r.version) available")
-        case .downloading(let r):
-            if updater.verifying { return L("Memeriksa keamanan versi \(r.version)…", "Checking version \(r.version)…") }
-            let percent = updater.progress.map { " \(Int(($0 * 100).rounded()))%" } ?? ""
-            return L("Mengunduh versi \(r.version)…\(percent)", "Downloading version \(r.version)…\(percent)")
-        case .ready(let r): return L("Versi \(r.version) siap dipasang", "Version \(r.version) is ready to install")
-        case .installing: return L("Memasang…", "Installing…")
-        case .failed(let message): return message
-        }
-    }
-
-    private var logSection: some View {
-        Section {
-            if vpn.logs.isEmpty {
-                Text(L("Belum ada log. Baris dari OpenVPN muncul di sini setelah kamu menyambungkan VPN.", "No log yet. OpenVPN lines appear here after you connect the VPN.")).foregroundStyle(Theme.inkMuted)
-            } else {
-                ScrollViewReader { proxy in
-                    ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 2) {
-                            ForEach(vpn.logs) { line in
-                                Text("\(line.time.formatted(date: .omitted, time: .standard))  \(line.text)")
-                                    .font(.system(size: 11, design: .monospaced))
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .id(line.id)
-                            }
-                        }
-                        .textSelection(.enabled)
-                    }
-                    .frame(height: 200)
-                    .onChange(of: vpn.logs.last?.id) { _, id in if let id { proxy.scrollTo(id, anchor: .bottom) } }
-                }
-            }
-        } header: {
-            HStack {
-                Text("Log")
-                Spacer()
-                Button(L("Salin log", "Copy log")) {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(vpn.logs.map(\.text).joined(separator: "\n"), forType: .string)
-                }
-                .disabled(vpn.logs.isEmpty)
-            }
-        }
-    }
-
-
     private func pathPicker(path: String, empty: String, assign: @escaping (String) -> Void) -> some View {
         HStack {
             Text(path.isEmpty ? empty : (path as NSString).abbreviatingWithTildeInPath)
@@ -231,4 +150,113 @@ struct SettingsView: View {
             }
         }
     }
+}
+
+/// Separate view so download progress redraws only this section, not the whole settings form.
+private struct UpdateSection: View {
+    @ObservedObject private var updater = Updater.shared
+
+    var body: some View {
+        Section(L("Pembaruan", "Updates")) {
+            LabeledContent(L("Versi saat ini", "Current version"), value: updater.currentVersion)
+            Toggle(isOn: $updater.autoUpdate) {
+                Text(L("Perbarui otomatis", "Update automatically"))
+                Text(L("Versi baru diunduh di latar belakang dan dipasang saat VPN tidak tersambung. App dibuka ulang sendiri.", "New versions download in the background and install while the VPN is off. The app restarts by itself."))
+            }
+            if updateBusy {
+                SnailTrack(progress: trackProgress, snail: 26).padding(.vertical, 4)
+            }
+            HStack(spacing: 8) {
+                if updater.downloadDone {
+                    Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.accentStrong)
+                } else if updateBusy || updater.state == .checking {
+                    Spinner(size: 14)
+                }
+                Text(updateStatus).foregroundStyle(isUpdateFailure ? Theme.danger : Theme.inkMuted)
+                Spacer()
+                if updater.available != nil {
+                    Button(L("Perbarui sekarang", "Update now")) { Task { await updater.updateNow() } }
+                        .disabled({ if case .downloading = updater.state { return true }; return false }())
+                }
+                Button(L("Cek update", "Check for updates")) { Task { await updater.check() } }
+                    .disabled(updater.state == .checking || updater.state == .installing)
+            }
+        }
+    }
+
+    /// Downloading, verifying, or installing: the track shows, full and shimmering when there is no percentage.
+    private var updateBusy: Bool {
+        switch updater.state {
+        case .downloading, .installing: return true
+        default: return false
+        }
+    }
+
+    private var trackProgress: Double? {
+        if case .downloading = updater.state, !updater.verifying { return updater.downloadDone ? 1 : updater.progress }
+        return nil
+    }
+
+    private var isUpdateFailure: Bool {
+        if case .failed = updater.state { return true }
+        return false
+    }
+
+    private var updateStatus: String {
+        switch updater.state {
+        case .idle: return L("Belum dicek", "Not checked yet")
+        case .checking: return L("Mengecek…", "Checking…")
+        case .upToDate: return L("Sudah versi terbaru", "You have the latest version")
+        case .available(let r): return L("Versi \(r.version) tersedia", "Version \(r.version) available")
+        case .downloading(let r):
+            if updater.downloadDone { return L("Unduhan selesai 100%", "Download complete 100%") }
+            if updater.verifying { return L("Memeriksa keamanan versi \(r.version)…", "Checking version \(r.version)…") }
+            let percent = updater.progress.map { " \(Int(($0 * 100).rounded()))%" } ?? ""
+            return L("Mengunduh versi \(r.version)…\(percent)", "Downloading version \(r.version)…\(percent)")
+        case .ready(let r): return L("Versi \(r.version) siap dipasang", "Version \(r.version) is ready to install")
+        case .installing: return L("Memasang pembaruan terbaru…", "Installing the latest update…")
+        case .failed(let message): return message
+        }
+    }
+
+}
+
+/// Separate view so a new log line redraws only the log, not the whole settings form.
+private struct LogSection: View {
+    @ObservedObject private var logs = LogStore.shared
+
+    var body: some View {
+        Section {
+            if logs.lines.isEmpty {
+                Text(L("Belum ada log. Baris dari OpenVPN muncul di sini setelah kamu menyambungkan VPN.", "No log yet. OpenVPN lines appear here after you connect the VPN.")).foregroundStyle(Theme.inkMuted)
+            } else {
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 2) {
+                            ForEach(logs.lines) { line in
+                                Text("\(line.time.formatted(date: .omitted, time: .standard))  \(line.text)")
+                                    .font(.system(size: 11, design: .monospaced))
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .id(line.id)
+                            }
+                        }
+                        .textSelection(.enabled)
+                    }
+                    .frame(height: 200)
+                    .onChange(of: logs.lines.last?.id) { _, id in if let id { proxy.scrollTo(id, anchor: .bottom) } }
+                }
+            }
+        } header: {
+            HStack {
+                Text("Log")
+                Spacer()
+                Button(L("Salin log", "Copy log")) {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(logs.lines.map(\.text).joined(separator: "\n"), forType: .string)
+                }
+                .disabled(logs.lines.isEmpty)
+            }
+        }
+    }
+
 }

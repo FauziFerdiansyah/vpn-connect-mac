@@ -24,8 +24,9 @@ final class Updater: ObservableObject {
     @Published private(set) var progress: Double?
     @Published private(set) var receivedBytes: Int64 = 0
     @Published private(set) var totalBytes: Int64 = 0
-    /// What the updater is doing inside `.downloading`: fetching, then checking the file.
+    /// What the updater is doing inside `.downloading`: fetching, a short "done" beat at 100%, then checking the file.
     @Published private(set) var verifying = false
+    @Published private(set) var downloadDone = false
     @Published var autoUpdate: Bool { didSet { UserDefaults.standard.set(autoUpdate, forKey: "autoUpdate") } }
 
     static let latestURL = URL(string: "https://api.github.com/repos/FauziFerdiansyah/vpn-connect-mac/releases/latest")!
@@ -66,8 +67,9 @@ final class Updater: ObservableObject {
 
     #if DEBUG
     /// Fixed states for the debug snapshot harness.
-    func simulate(_ state: State, progress: Double? = nil, received: Int64 = 0, total: Int64 = 0, verifying: Bool = false, release: ReleaseInfo? = nil) {
+    func simulate(_ state: State, progress: Double? = nil, received: Int64 = 0, total: Int64 = 0, verifying: Bool = false, done: Bool = false, release: ReleaseInfo? = nil) {
         self.state = state
+        downloadDone = done
         self.progress = progress
         receivedBytes = received
         totalBytes = total
@@ -131,6 +133,7 @@ final class Updater: ObservableObject {
         receivedBytes = 0
         totalBytes = 0
         verifying = false
+        downloadDone = false
         state = .downloading(release)
         let work = FileManager.default.temporaryDirectory.appendingPathComponent("vpnconnect-update-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: work) }
@@ -145,6 +148,11 @@ final class Updater: ObservableObject {
                     self.progress = total > 0 ? min(Double(received) / Double(total), 1) : nil
                 }
             }
+            // Let the full bar and "100%" register before the checks start.
+            progress = 1
+            downloadDone = true
+            try? await Task.sleep(for: .milliseconds(900))
+            downloadDone = false
             progress = nil
             verifying = true
             let digest = SHA256.hash(data: try Data(contentsOf: dmg)).map { String(format: "%02x", $0) }.joined()
@@ -198,7 +206,14 @@ final class Updater: ObservableObject {
         let script = FileManager.default.temporaryDirectory.appendingPathComponent("vpnconnect-swap-\(UUID().uuidString).sh")
         let body = """
         #!/bin/sh
-        while kill -0 "$1" 2>/dev/null; do sleep 0.3; done
+        n=0
+        while kill -0 "$1" 2>/dev/null; do
+            sleep 0.3
+            n=$((n + 1))
+            # The app normally quits within seconds; never leave the user stuck on "Installing".
+            if [ "$n" -eq 100 ]; then kill "$1" 2>/dev/null; fi
+            if [ "$n" -eq 130 ]; then kill -9 "$1" 2>/dev/null; fi
+        done
         rm -rf "$2" && mv "$3" "$2" && xattr -dr com.apple.quarantine "$2" 2>/dev/null
         open "$2"
         rm -f "$0"
@@ -214,10 +229,9 @@ final class Updater: ObservableObject {
             return
         }
         state = .installing
-        Task {
-            try? await Task.sleep(for: .seconds(NSApp.keyWindow == nil ? 0 : 1.6))
-            NSApp.terminate(nil)
-        }
+        // Through the run loop, not a Task: terminate waits for the VPN to stop, and that notice arrives on the main
+        // queue, which a Task running terminate would be holding.
+        NSApp.perform(#selector(NSApplication.terminate(_:)), with: nil, afterDelay: NSApp.keyWindow == nil ? 0.2 : 1.6)
     }
 
     /// After an update that interrupted a session, connect again once.

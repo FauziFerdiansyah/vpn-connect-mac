@@ -184,6 +184,12 @@ extension View {
     func themedBackground(glow: Double, moving: Bool = false) -> some View {
         background(Backdrop(glow: glow, moving: moving).ignoresSafeArea())
     }
+
+    /// For the settings window: the backdrop never moves there, so it is flattened into one bitmap and scrolling
+    /// only composites the form over it.
+    func stillBackground(glow: Double) -> some View {
+        background(Backdrop(glow: glow, moving: false).drawingGroup().ignoresSafeArea())
+    }
 }
 
 /// Owner-supplied snail glyphs. The status dot is colored, so these cannot be template images;

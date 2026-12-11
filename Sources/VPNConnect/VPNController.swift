@@ -7,6 +7,25 @@ struct LogLine: Identifiable {
     let text: String
 }
 
+/// The app log, kept apart from VPNController so views showing it do not redraw on every traffic sample.
+@MainActor
+final class LogStore: ObservableObject {
+    static let shared = LogStore()
+    @Published private(set) var lines: [LogLine] = []
+    private var counter = 0
+
+    func append(_ texts: [String]) {
+        guard !texts.isEmpty else { return }
+        var next = lines
+        for text in texts {
+            counter += 1
+            next.append(LogLine(id: counter, time: Date(), text: text))
+        }
+        if next.count > 500 { next.removeFirst(next.count - 500) }
+        lines = next
+    }
+}
+
 @MainActor
 final class VPNController: ObservableObject {
     static let shared = VPNController()
@@ -17,7 +36,6 @@ final class VPNController: ObservableObject {
     @Published private(set) var connectedAt: Date?
     @Published private(set) var localIP: String?
     @Published private(set) var lastEvent: String?
-    @Published private(set) var logs: [LogLine] = []
 
     private let settings = SettingsStore.shared
     private var process: Process?
@@ -29,7 +47,6 @@ final class VPNController: ObservableObject {
     private var lastFatal: String?
     private var exitWaiters: [() -> Void] = []
     private var generation = 0
-    private var logCounter = 0
 
     // Supervisor state, modeled on the CLI: a network change, a wake from sleep, a stalled attempt, or an
     // unexpected exit all end in a full OpenVPN restart, because stale routes survive its internal restart.
@@ -265,16 +282,16 @@ final class VPNController: ObservableObject {
 
     private func ingestConsole(_ text: String, _ gen: Int) {
         guard gen == generation else { return }
+        var lines: [String] = []
         for raw in text.split(whereSeparator: \.isNewline) {
             let line = stripOpenVPNTimestamp(String(raw))
             if line.hasPrefix("sudo:") {
                 haltMessage = L("sudo menolak menjalankan openvpn tanpa kata sandi. Buka Pengaturan lalu klik Pasang izin OpenVPN.", "sudo refused to run openvpn without a password. Open Settings and click Install OpenVPN permission.")
                 Task { await settings.checkSudo() }
             }
-            logCounter += 1
-            logs.append(LogLine(id: logCounter, time: Date(), text: line))
+            lines.append(line)
         }
-        if logs.count > 500 { logs.removeFirst(logs.count - 500) }
+        LogStore.shared.append(lines)
     }
 
     private func processExited(_ status: Int32, _ gen: Int) {
@@ -388,8 +405,7 @@ final class VPNController: ObservableObject {
 
     private func note(_ text: String) {
         lastEvent = text
-        logCounter += 1
-        logs.append(LogLine(id: logCounter, time: Date(), text: "[app] " + text))
+        LogStore.shared.append(["[app] " + text])
     }
 
     /// A crash can leave a root openvpn behind; its socket is the only handle we have on it.
