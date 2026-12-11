@@ -1,0 +1,46 @@
+name: Laporan bug
+description: Ada yang tidak berjalan seperti seharusnya.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Terima kasih sudah melapor. **Jangan tempel password, TOTP seed, isi file .ovpn, atau alamat server pribadi** di sini; samarkan dulu.
+  - type: textarea
+    id: what
+    attributes:
+      label: Apa yang terjadi?
+      description: Ceritakan singkat, termasuk apa yang Anda harapkan terjadi.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Langkah untuk mengulang
+      placeholder: |
+        1. Klik ikon siput di menu bar
+        2. Nyalakan sakelar
+        3. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Versi aplikasi
+      description: Terlihat di menu VPN Connect > About, atau Info.plist.
+      placeholder: v1.0.0
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Mac dan versi macOS
+      placeholder: MacBook Air M2, macOS 15
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log aplikasi
+      description: Buka panel menu bar, klik "Log aplikasi", lalu "Salin log". Samarkan alamat IP atau nama server sebelum menempel.
+      render: text

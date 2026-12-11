@@ -1,0 +1,21 @@
+name: Usulan fitur
+description: Ide untuk membuat aplikasi lebih berguna.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Masalah apa yang ingin diselesaikan?
+      description: Ceritakan situasinya. Contoh "Saya harus ... setiap kali ...".
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Usulan Anda
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatif yang sudah dicoba

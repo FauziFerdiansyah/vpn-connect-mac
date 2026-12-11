@@ -1,0 +1,27 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unit tests
+        run: swift test
+
+      - name: Build universal app and DMG (ad-hoc signed)
+        run: Scripts/make-dmg.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vpn-connect-mac
+          path: build/*.dmg
