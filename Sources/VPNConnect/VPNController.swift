@@ -67,7 +67,9 @@ final class VPNController: ObservableObject {
 
     func launch() async {
         await terminateStale()
-        if settings.autoConnect, settings.missing.isEmpty { connect() }
+        let resume = Updater.takeResumeMarker()
+        if resume { note(L("Diperbarui ke versi \(Updater.shared.currentVersion), menyambung lagi", "Updated to version \(Updater.shared.currentVersion), reconnecting")) }
+        if settings.autoConnect || resume, settings.missing.isEmpty { connect() }
     }
 
     func toggle() {

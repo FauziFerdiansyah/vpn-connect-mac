@@ -115,6 +115,33 @@ final class VPNCoreTests: XCTestCase {
         XCTAssertFalse(args.contains("--auth-user-pass"), "credentials go over the management socket, never a file")
     }
 
+    func testVersionComparison() {
+        XCTAssertTrue(isNewerVersion("1.0.2", than: "1.0.1"))
+        XCTAssertTrue(isNewerVersion("v1.0.10", than: "1.0.9"))
+        XCTAssertTrue(isNewerVersion("1.1", than: "1.0.9"))
+        XCTAssertFalse(isNewerVersion("1.0.1", than: "1.0.1"))
+        XCTAssertFalse(isNewerVersion("1.0", than: "1.0.0"))
+        XCTAssertFalse(isNewerVersion("1.0.0", than: "1.0.1"))
+        XCTAssertFalse(isNewerVersion("", than: "1.0.0"))
+        XCTAssertFalse(isNewerVersion("1.0.1-beta", than: "1.0.1"))
+    }
+
+    func testParsesLatestRelease() {
+        let json = """
+        {"tag_name":"v1.0.2","body":"Notes","html_url":"https://github.com/o/r/releases/tag/v1.0.2","draft":false,"prerelease":false,
+         "assets":[{"name":"notes.txt","browser_download_url":"https://example.com/notes.txt","digest":null},
+                   {"name":"VPN-Connect-1.0.2.dmg","browser_download_url":"https://example.com/a.dmg",
+                    "digest":"sha256:957AFC53D439C20080BDBA837E3247589D7E470AB5EDAB52E2738E6759A31A5A"}]}
+        """
+        let release = parseLatestRelease(Data(json.utf8), assetSuffix: ".dmg")
+        XCTAssertEqual(release?.version, "1.0.2")
+        XCTAssertEqual(release?.assetName, "VPN-Connect-1.0.2.dmg")
+        XCTAssertEqual(release?.sha256, "957afc53d439c20080bdba837e3247589d7e470ab5edab52e2738e6759a31a5a")
+        XCTAssertNil(parseLatestRelease(Data(json.utf8), assetSuffix: ".exe"))
+        XCTAssertNil(parseLatestRelease(Data(json.replacingOccurrences(of: "\"prerelease\":false", with: "\"prerelease\":true").utf8), assetSuffix: ".dmg"))
+        XCTAssertNil(parseLatestRelease(Data("not json".utf8), assetSuffix: ".dmg"))
+    }
+
     func testChartMath() {
         XCTAssertEqual(ChartMath.lens(0), 0, accuracy: 1e-9)
         XCTAssertEqual(ChartMath.lens(1), 1, accuracy: 1e-9)

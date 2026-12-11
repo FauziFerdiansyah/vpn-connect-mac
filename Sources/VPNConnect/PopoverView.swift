@@ -188,6 +188,7 @@ struct TrafficChart: View {
 struct PopoverView: View {
     @ObservedObject private var vpn = VPNController.shared
     @ObservedObject private var settings = SettingsStore.shared
+    @ObservedObject private var updater = Updater.shared
     @Environment(\.openWindow) private var openWindow
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -219,6 +220,12 @@ struct PopoverView: View {
                 .help(L("Pengaturan", "Settings"))
             }
             .buttonStyle(GlassButtonStyle())
+
+            if let release = updater.available {
+                UpdateCard(release: release)
+                    .padding(.top, 12)
+                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
+            }
 
             Text(vpn.phase.title).font(.system(size: 30, weight: .bold)).padding(.top, 26)
                 .contentTransition(.opacity)
@@ -269,6 +276,14 @@ struct PopoverView: View {
         .frame(width: 360)
         .foregroundStyle(Theme.ink)
         .themedBackground(glow: glow, moving: vpn.phase == .connected)
+        .overlay {
+            if updater.state == .installing {
+                InstallingOverlay(version: updater.lastRelease?.version ?? "")
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeInOut(duration: 0.35), value: updater.state == .installing)
+        .animation(.spring(response: 0.45, dampingFraction: 0.85), value: updater.available)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: vpn.phase)
         .onExitCommand { NSApp.keyWindow?.close() }
     }
@@ -288,7 +303,7 @@ struct PopoverView: View {
             }
         case .disconnected:
             Text(settings.missing.isEmpty
-                 ? (settings.closeCLI ? L("CLI vpn-m1 yang masih jalan otomatis ditutup saat menyambung.", "A running vpn-m1 CLI is closed automatically when you connect.") : L("Sakelar menyambungkan ke \(settings.host).", "The switch connects to \(settings.host)."))
+                 ? L("Sakelar menyambungkan ke \(settings.host).", "The switch connects to \(settings.host).")
                  : L("Lengkapi Pengaturan dulu. Masih kurang: \(settings.missing.joined(separator: ", ")).", "Finish Settings first. Still missing: \(settings.missing.joined(separator: ", "))."))
                 .font(.callout).foregroundStyle(Theme.inkMuted)
         case .authFailed:

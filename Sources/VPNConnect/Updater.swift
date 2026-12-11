@@ -1,0 +1,278 @@
+import AppKit
+import Combine
+import CryptoKit
+import VPNCore
+
+/// Keeps the app on the latest GitHub release. Checks at launch and every six hours, downloads the DMG in the
+/// background, verifies GitHub's SHA-256 digest and that the new app carries the same code signature team as this
+/// one, then swaps the app bundle in place and relaunches it. A VPN that was up comes back up after the restart.
+@MainActor
+final class Updater: ObservableObject {
+    static let shared = Updater()
+
+    enum State: Equatable {
+        case idle, checking, upToDate
+        case available(ReleaseInfo)
+        case downloading(ReleaseInfo)
+        case ready(ReleaseInfo)
+        case installing
+        case failed(String)
+    }
+
+    @Published private(set) var state: State = .idle
+    /// Download progress 0...1, or nil while the size is unknown or the step has no measurable progress.
+    @Published private(set) var progress: Double?
+    @Published private(set) var receivedBytes: Int64 = 0
+    @Published private(set) var totalBytes: Int64 = 0
+    /// What the updater is doing inside `.downloading`: fetching, then checking the file.
+    @Published private(set) var verifying = false
+    @Published var autoUpdate: Bool { didSet { UserDefaults.standard.set(autoUpdate, forKey: "autoUpdate") } }
+
+    static let latestURL = URL(string: "https://api.github.com/repos/FauziFerdiansyah/vpn-connect-mac/releases/latest")!
+    static let resumeMarker = NSHomeDirectory() + "/Library/Application Support/VPNConnect/resume-after-update"
+    private var staged: URL?
+    /// The release being installed, kept for the installing screen after the state moves on.
+    private(set) var lastRelease: ReleaseInfo?
+    private var subscriptions = Set<AnyCancellable>()
+
+    var currentVersion: String { Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0" }
+
+    private init() {
+        UserDefaults.standard.register(defaults: ["autoUpdate": true])
+        autoUpdate = UserDefaults.standard.bool(forKey: "autoUpdate")
+    }
+
+    func start() {
+        Task {
+            try? await Task.sleep(for: .seconds(10))
+            await check()
+            // `open -a "VPN Connect" --args --update-now` installs straight away; used to test the whole update path.
+            if CommandLine.arguments.contains("--update-now") { await updateNow() }
+        }
+        Timer.scheduledTimer(withTimeInterval: 6 * 3600, repeats: true) { _ in
+            Task { @MainActor in await Updater.shared.check() }
+        }.tolerance = 600
+        // An update that is ready waits for the VPN to be off and for no window to be in use.
+        VPNController.shared.$phase.sink { [weak self] _ in
+            Task { @MainActor in self?.installIfIdle() }
+        }.store(in: &subscriptions)
+        NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification).sink { [weak self] _ in
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(2))
+                self?.installIfIdle()
+            }
+        }.store(in: &subscriptions)
+    }
+
+    #if DEBUG
+    /// Fixed states for the debug snapshot harness.
+    func simulate(_ state: State, progress: Double? = nil, received: Int64 = 0, total: Int64 = 0, verifying: Bool = false, release: ReleaseInfo? = nil) {
+        self.state = state
+        self.progress = progress
+        receivedBytes = received
+        totalBytes = total
+        self.verifying = verifying
+        lastRelease = release
+    }
+    #endif
+
+    var available: ReleaseInfo? {
+        switch state {
+        case .available(let r), .downloading(let r), .ready(let r): return r
+        default: return nil
+        }
+    }
+
+    func check() async {
+        switch state {
+        case .checking, .downloading, .installing, .ready: return
+        default: break
+        }
+        state = .checking
+        var request = URLRequest(url: Self.latestURL, timeoutInterval: 20)
+        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        request.setValue("VPNConnect-mac/\(currentVersion)", forHTTPHeaderField: "User-Agent")
+        do {
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard (response as? HTTPURLResponse)?.statusCode == 200, let release = parseLatestRelease(data, assetSuffix: ".dmg") else {
+                state = .failed(L("Info rilis di GitHub tidak terbaca.", "Could not read the release info on GitHub."))
+                return
+            }
+            guard isNewerVersion(release.version, than: currentVersion) else {
+                state = .upToDate
+                return
+            }
+            state = .available(release)
+            if autoUpdate { await download(release) }
+        } catch {
+            state = .failed(L("Tidak bisa mengecek pembaruan: \(error.localizedDescription)", "Could not check for updates: \(error.localizedDescription)"))
+        }
+    }
+
+    /// Clicking "Update now": downloads if needed, then installs right away.
+    func updateNow() async {
+        if case .available(let release) = state { await download(release) }
+        if case .ready = state { install() }
+    }
+
+    private func download(_ release: ReleaseInfo) async {
+        guard let expected = release.sha256 else {
+            state = .failed(L("Rilis \(release.version) tidak punya hash SHA-256, jadi tidak dipasang otomatis.", "Release \(release.version) has no SHA-256 hash, so it is not installed automatically."))
+            return
+        }
+        let current = Bundle.main.bundleURL
+        let parent = current.deletingLastPathComponent()
+        guard FileManager.default.isWritableFile(atPath: parent.path) else {
+            state = .failed(L("Folder \(parent.path) tidak bisa ditulis. Pindahkan VPN Connect ke folder Applications, atau unduh rilisnya manual.",
+                              "The folder \(parent.path) is not writable. Move VPN Connect to Applications, or download the release manually."))
+            return
+        }
+        progress = 0
+        receivedBytes = 0
+        totalBytes = 0
+        verifying = false
+        state = .downloading(release)
+        let work = FileManager.default.temporaryDirectory.appendingPathComponent("vpnconnect-update-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: work) }
+        do {
+            try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
+            let dmg = work.appendingPathComponent(release.assetName)
+            try await Downloader.fetch(release.assetURL, to: dmg) { [weak self] received, total in
+                Task { @MainActor in
+                    guard let self else { return }
+                    self.receivedBytes = received
+                    self.totalBytes = total
+                    self.progress = total > 0 ? min(Double(received) / Double(total), 1) : nil
+                }
+            }
+            progress = nil
+            verifying = true
+            let digest = SHA256.hash(data: try Data(contentsOf: dmg)).map { String(format: "%02x", $0) }.joined()
+            guard digest == expected else { throw UpdateError(L("Hash unduhan tidak cocok dengan rilis di GitHub; tidak dipasang.", "The download's hash does not match the GitHub release; not installed.")) }
+
+            let mount = work.appendingPathComponent("mnt")
+            guard await runTool("/usr/bin/hdiutil", ["attach", "-nobrowse", "-readonly", "-noautoopen", "-mountpoint", mount.path, dmg.path], timeout: 60).status == 0 else {
+                throw UpdateError(L("DMG tidak bisa dibuka.", "Could not open the DMG."))
+            }
+            let source = mount.appendingPathComponent(current.lastPathComponent)
+            let target = parent.appendingPathComponent(".\(current.deletingPathExtension().lastPathComponent).update.app")
+            try? FileManager.default.removeItem(at: target)
+            let copied = await runTool("/usr/bin/ditto", [source.path, target.path], timeout: 60).status == 0
+            _ = await runTool("/usr/bin/hdiutil", ["detach", mount.path, "-force"], timeout: 30)
+            guard copied else { throw UpdateError(L("App baru tidak bisa disalin.", "Could not copy the new app.")) }
+
+            let newInfo = NSDictionary(contentsOf: target.appendingPathComponent("Contents/Info.plist"))
+            guard newInfo?["CFBundleIdentifier"] as? String == Bundle.main.bundleIdentifier,
+                  newInfo?["CFBundleShortVersionString"] as? String == release.version,
+                  await runTool("/usr/bin/codesign", ["--verify", "--deep", "--strict", target.path]).status == 0,
+                  let newTeam = await signingTeam(target), newTeam == (await signingTeam(current)) else {
+                try? FileManager.default.removeItem(at: target)
+                throw UpdateError(L("Tanda tangan app baru tidak cocok dengan app ini; tidak dipasang.", "The new app's signature does not match this app; not installed."))
+            }
+            staged = target
+            state = .ready(release)
+            installIfIdle()
+        } catch {
+            state = .failed((error as? UpdateError)?.message ?? L("Pembaruan gagal: \(error.localizedDescription)", "Update failed: \(error.localizedDescription)"))
+        }
+    }
+
+    private func signingTeam(_ app: URL) async -> String? {
+        let output = await runTool("/usr/bin/codesign", ["-dv", "--verbose=2", app.path]).output
+        return output.split(separator: "\n").first { $0.hasPrefix("TeamIdentifier=") }.map { String($0.dropFirst("TeamIdentifier=".count)) }
+    }
+
+    private func installIfIdle() {
+        guard autoUpdate, case .ready = state, !VPNController.shared.phase.isActive, NSApp.keyWindow == nil else { return }
+        install()
+    }
+
+    /// Swaps the bundle from a small shell script that waits for this process to exit, then relaunches the app.
+    func install() {
+        guard case .ready(let release) = state, let staged else { return }
+        lastRelease = release
+        let current = Bundle.main.bundleURL
+        if VPNController.shared.phase.isActive {
+            FileManager.default.createFile(atPath: Self.resumeMarker, contents: Data("\(Date().timeIntervalSince1970)".utf8))
+        }
+        let script = FileManager.default.temporaryDirectory.appendingPathComponent("vpnconnect-swap-\(UUID().uuidString).sh")
+        let body = """
+        #!/bin/sh
+        while kill -0 "$1" 2>/dev/null; do sleep 0.3; done
+        rm -rf "$2" && mv "$3" "$2" && xattr -dr com.apple.quarantine "$2" 2>/dev/null
+        open "$2"
+        rm -f "$0"
+        """
+        do {
+            try body.write(to: script, atomically: true, encoding: .utf8)
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/bin/sh")
+            p.arguments = [script.path, String(ProcessInfo.processInfo.processIdentifier), current.path, staged.path]
+            try p.run()
+        } catch {
+            state = .failed(L("Pembaruan tidak bisa dipasang: \(error.localizedDescription)", "Could not install the update: \(error.localizedDescription)"))
+            return
+        }
+        state = .installing
+        Task {
+            try? await Task.sleep(for: .seconds(NSApp.keyWindow == nil ? 0 : 1.6))
+            NSApp.terminate(nil)
+        }
+    }
+
+    /// After an update that interrupted a session, connect again once.
+    static func takeResumeMarker() -> Bool {
+        guard let attrs = try? FileManager.default.attributesOfItem(atPath: resumeMarker) else { return false }
+        try? FileManager.default.removeItem(atPath: resumeMarker)
+        return ((attrs[.modificationDate] as? Date).map { Date().timeIntervalSince($0) < 600 }) ?? false
+    }
+}
+
+private struct UpdateError: Error {
+    let message: String
+    init(_ message: String) { self.message = message }
+}
+
+/// One download with progress callbacks, bridged to async/await.
+private final class Downloader: NSObject, URLSessionDownloadDelegate {
+    private let destination: URL
+    private let onProgress: (Int64, Int64) -> Void
+    private var continuation: CheckedContinuation<Void, Error>?
+
+    private init(destination: URL, onProgress: @escaping (Int64, Int64) -> Void) {
+        self.destination = destination
+        self.onProgress = onProgress
+    }
+
+    static func fetch(_ url: URL, to destination: URL, onProgress: @escaping (Int64, Int64) -> Void) async throws {
+        let delegate = Downloader(destination: destination, onProgress: onProgress)
+        let session = URLSession(configuration: .ephemeral, delegate: delegate, delegateQueue: nil)
+        defer { session.finishTasksAndInvalidate() }
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            delegate.continuation = continuation
+            session.downloadTask(with: url).resume()
+        }
+    }
+
+    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64, totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
+        onProgress(totalBytesWritten, totalBytesExpectedToWrite)
+    }
+
+    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
+        let status = (downloadTask.response as? HTTPURLResponse)?.statusCode ?? 0
+        do {
+            guard status == 200 else { throw UpdateError(L("Unduhan gagal (HTTP \(status)).", "Download failed (HTTP \(status)).")) }
+            try FileManager.default.moveItem(at: location, to: destination)
+            continuation?.resume()
+        } catch {
+            continuation?.resume(throwing: error)
+        }
+        continuation = nil
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        guard let error else { return }
+        continuation?.resume(throwing: error)
+        continuation = nil
+    }
+}

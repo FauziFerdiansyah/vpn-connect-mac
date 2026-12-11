@@ -164,25 +164,4 @@ final class SettingsStore: ObservableObject {
         launchAtLogin = SMAppService.mainApp.status == .enabled
     }
 
-    /// Returns a sentence describing the outcome for the settings screen.
-    func importFromCLI() -> (ok: Bool, message: String) {
-        guard let text = try? String(contentsOfFile: cliScriptPath, encoding: .utf8) else {
-            return (false, L("Skrip tidak terbaca di \(cliScriptPath). Pilih berkas auto-connect-vpn.sh yang benar.", "Could not read the script at \(cliScriptPath). Choose the right auto-connect-vpn.sh file."))
-        }
-        let cfg = parseCLIScript(text)
-        var imported: [String] = []
-        func take(_ value: String, _ name: String, _ assign: (String) -> Void) {
-            if !value.isEmpty { assign(value); imported.append(name) }
-        }
-        take(cfg.host, L("alamat server", "server address")) { host = $0 }
-        take(cfg.port, "port") { port = $0 }
-        take(cfg.proto, L("protokol", "protocol")) { proto = $0.hasPrefix("udp") ? "udp" : "tcp-client" }
-        take(cfg.username, L("nama pengguna", "username")) { username = $0 }
-        take(cfg.password, L("kata sandi", "password")) { password = $0 }
-        take(cfg.totpSeed, "seed TOTP") { totpSeed = $0 }
-        let profile = URL(fileURLWithPath: cliScriptPath).deletingLastPathComponent().appendingPathComponent("client.ovpn").path
-        if FileManager.default.fileExists(atPath: profile) { profilePath = profile; imported.append(L("profil .ovpn", ".ovpn profile")) }
-        guard !imported.isEmpty else { return (false, L("Tidak ada pengaturan yang dikenali di skrip itu.", "No recognizable settings in that script.")) }
-        return (true, L("Diimpor: " + imported.joined(separator: ", ") + ".", "Imported: " + imported.joined(separator: ", ") + "."))
-    }
 }

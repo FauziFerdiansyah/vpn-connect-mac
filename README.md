@@ -24,7 +24,7 @@ Ketiganya memakai cara login, perilaku sambung ulang, dan tampilan yang sama.
 - **Paham aturan "kode sekali pakai".** Kalau server menolak kode, aplikasi menunggu jendela 30 detik berikutnya lalu mencoba lagi. Setelah 3 kali ditolak, aplikasi berhenti dan memberi tahu alasannya.
 - **Sambung ulang otomatis.** Ganti WiFi atau bangun dari sleep langsung memicu sambung ulang lewat jaringan baru, dengan jeda bertahap (0, 2, 5, 10, 20, 30, 60 detik). Saat jaringan hilang, aplikasi menunggu sampai jaringan kembali.
 - **Panel menu bar** dengan sakelar sambung dan grafik unduh/unggah 60 detik terakhir yang bergerak mulus. Ikon siput di menu bar menunjukkan status: titik hijau saat tersambung, merah saat terputus.
-- **Bisa menggantikan CLI `vpn-m1`.** Kalau CLI-nya masih jalan, otomatis ditutup saat menyambung, dan pengaturannya bisa diimpor dari skripnya.
+- **Pembaruan otomatis.** Versi baru di halaman Releases diunduh di latar belakang dan dipasang sendiri saat VPN tidak tersambung, tanpa instal ulang manual. Unduhan diverifikasi dengan hash SHA-256 dari GitHub dan tanda tangan app, dan VPN tersambung lagi setelah app dibuka ulang.
 - **Log aplikasi** yang bisa disalin, berguna saat bertanya ke admin VPN.
 - **Tema terang, gelap, dan otomatis**, bahasa Indonesia dan Inggris, transparansi jendela bisa diatur.
 

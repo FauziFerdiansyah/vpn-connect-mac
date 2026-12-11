@@ -5,7 +5,7 @@ import VPNCore
 struct SettingsView: View {
     @ObservedObject private var settings = SettingsStore.shared
     @ObservedObject private var vpn = VPNController.shared
-    @State private var importResult: (ok: Bool, message: String)?
+    @ObservedObject private var updater = Updater.shared
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -19,7 +19,6 @@ struct SettingsView: View {
             }
             serverSection
             accountSection
-            cliSection
             behaviorSection
             Section(L("Tampilan", "Appearance")) {
                 Picker(L("Tema", "Theme"), selection: $settings.theme) {
@@ -37,6 +36,7 @@ struct SettingsView: View {
                        "Now \(Int(((1 - settings.windowOpacity) * 100).rounded()))%. This whole window and the menu bar panel turn see-through, text and buttons included."))
                     .font(.callout).foregroundStyle(Theme.inkMuted)
             }
+            updateSection
             logSection.id("log")
             Section {
                 LabeledContent {
@@ -70,7 +70,7 @@ struct SettingsView: View {
                     Text(L("Belum siap tersambung", "Not ready to connect")).font(.title3.weight(.semibold))
                 }
                 Text(L("Masih kurang: \(settings.missing.joined(separator: ", ")).", "Still missing: \(settings.missing.joined(separator: ", "))."))
-                Text(L("Kalau CLI vpn-m1 sudah terpasang di Mac ini, server, akun, dan profilnya bisa disalin langsung dari skripnya. Kata sandi dan seed TOTP disimpan di Keychain.", "If the vpn-m1 CLI is set up on this Mac, its server, account, and profile can be copied straight from the script. Password and TOTP seed are stored in the Keychain."))
+                Text(L("Minta berkas profil .ovpn, nama pengguna, kata sandi, dan seed TOTP ke admin VPN, lalu isi di bawah. Kata sandi dan seed TOTP disimpan di Keychain.", "Ask the VPN admin for the .ovpn profile, username, password, and TOTP seed, then fill them in below. Password and TOTP seed are stored in the Keychain."))
                     .foregroundStyle(Theme.inkMuted)
                 if !settings.sudoReady, settings.openvpnPath != nil {
                     Text(L("OpenVPN perlu berjalan sebagai admin. Pasang izinnya sekali; macOS akan meminta kata sandi admin.", "OpenVPN has to run as admin. Install the permission once; macOS asks for the admin password."))
@@ -79,8 +79,6 @@ struct SettingsView: View {
                         .buttonStyle(AccentButtonStyle())
                     if let error = settings.sudoError { Text(error).foregroundStyle(Theme.danger) }
                 }
-                Button(L("Impor dari CLI", "Import from CLI"), action: runImport).buttonStyle(AccentButtonStyle())
-                importFeedback
             }
             .padding(.vertical, 6)
         }
@@ -126,21 +124,6 @@ struct SettingsView: View {
         }
     }
 
-    private var cliSection: some View {
-        Section("CLI vpn-m1") {
-            LabeledContent(L("Skrip CLI", "CLI script")) {
-                pathPicker(path: settings.cliScriptPath, empty: L("Belum dipilih", "Not selected")) { settings.cliScriptPath = $0 }
-            }
-            Toggle(L("Tutup CLI vpn-m1 otomatis sebelum tersambung", "Close the vpn-m1 CLI automatically before connecting"), isOn: $settings.closeCLI)
-            if settings.missing.isEmpty {
-                LabeledContent(L("Salin ulang pengaturan dari skrip", "Copy settings from the script again")) {
-                    Button(L("Impor dari CLI", "Import from CLI"), action: runImport)
-                }
-                importFeedback
-            }
-        }
-    }
-
     private var behaviorSection: some View {
         Section(L("Perilaku", "Behavior")) {
             Toggle(L("Buka saat login", "Open at login"), isOn: Binding(get: { settings.launchAtLogin }, set: settings.setLaunchAtLogin))
@@ -149,6 +132,50 @@ struct SettingsView: View {
             }
             Toggle(L("Sambungkan otomatis saat app dibuka", "Connect automatically when the app opens"), isOn: $settings.autoConnect)
             Toggle(L("Sambung ulang otomatis kalau koneksi putus", "Reconnect automatically when the connection drops"), isOn: $settings.autoReconnect)
+        }
+    }
+
+    private var updateSection: some View {
+        Section(L("Pembaruan", "Updates")) {
+            LabeledContent(L("Versi saat ini", "Current version"), value: updater.currentVersion)
+            Toggle(isOn: $updater.autoUpdate) {
+                Text(L("Perbarui otomatis", "Update automatically"))
+                Text(L("Versi baru diunduh di latar belakang dan dipasang saat VPN tidak tersambung. App dibuka ulang sendiri.", "New versions download in the background and install while the VPN is off. The app restarts by itself."))
+            }
+            if case .downloading = updater.state {
+                SnailTrack(progress: updater.verifying ? nil : updater.progress, snail: 26).padding(.vertical, 4)
+            }
+            HStack {
+                Text(updateStatus).foregroundStyle(isUpdateFailure ? Theme.danger : Theme.inkMuted)
+                Spacer()
+                if updater.available != nil {
+                    Button(L("Perbarui sekarang", "Update now")) { Task { await updater.updateNow() } }
+                        .disabled({ if case .downloading = updater.state { return true }; return false }())
+                }
+                Button(L("Cek update", "Check for updates")) { Task { await updater.check() } }
+                    .disabled(updater.state == .checking || updater.state == .installing)
+            }
+        }
+    }
+
+    private var isUpdateFailure: Bool {
+        if case .failed = updater.state { return true }
+        return false
+    }
+
+    private var updateStatus: String {
+        switch updater.state {
+        case .idle: return L("Belum dicek", "Not checked yet")
+        case .checking: return L("Mengecek…", "Checking…")
+        case .upToDate: return L("Sudah versi terbaru", "You have the latest version")
+        case .available(let r): return L("Versi \(r.version) tersedia", "Version \(r.version) available")
+        case .downloading(let r):
+            if updater.verifying { return L("Memeriksa keamanan versi \(r.version)…", "Checking version \(r.version)…") }
+            let percent = updater.progress.map { " \(Int(($0 * 100).rounded()))%" } ?? ""
+            return L("Mengunduh versi \(r.version)…\(percent)", "Downloading version \(r.version)…\(percent)")
+        case .ready(let r): return L("Versi \(r.version) siap dipasang", "Version \(r.version) is ready to install")
+        case .installing: return L("Memasang…", "Installing…")
+        case .failed(let message): return message
         }
     }
 
@@ -186,13 +213,6 @@ struct SettingsView: View {
         }
     }
 
-    @ViewBuilder private var importFeedback: some View {
-        if let result = importResult {
-            Text(result.message).font(.callout).foregroundStyle(result.ok ? Theme.ink : Theme.danger)
-        }
-    }
-
-    private func runImport() { importResult = settings.importFromCLI() }
 
     private func pathPicker(path: String, empty: String, assign: @escaping (String) -> Void) -> some View {
         HStack {
