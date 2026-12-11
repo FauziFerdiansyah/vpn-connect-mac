@@ -85,7 +85,8 @@ final class Updater: ObservableObject {
     /// are announced once, with the release's highlights from GitHub.
     private func announceIfUpdated() {
         let defaults = UserDefaults.standard
-        let previous = defaults.string(forKey: "lastRunVersion")
+        // Versions before 1.0.4 did not record themselves; an existing setup means this is an update too.
+        let previous = defaults.string(forKey: "lastRunVersion") ?? (defaults.object(forKey: "host") != nil ? "0" : nil)
         defaults.set(currentVersion, forKey: "lastRunVersion")
         guard let previous, isNewerVersion(currentVersion, than: previous) else { return }
         justUpdated = (currentVersion, [])
