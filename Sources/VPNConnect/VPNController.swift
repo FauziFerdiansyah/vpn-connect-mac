@@ -82,6 +82,24 @@ final class VPNController: ObservableObject {
 
     var hasProcess: Bool { process != nil }
 
+    #if DEBUG
+    /// Debug snapshot harness only: shows a fixed session without starting OpenVPN.
+    func simulate(phase: VPNPhase, connectedFor: TimeInterval = 0, localIP: String? = nil, samples: [(Double, Double)] = []) {
+        self.phase = phase
+        connectedAt = phase == .connected ? Date().addingTimeInterval(-connectedFor) : nil
+        self.localIP = localIP
+        series.reset()
+        var rx: UInt64 = 734_003_200, tx: UInt64 = 52_428_800
+        let start = Date().addingTimeInterval(-Double(samples.count))
+        series.record(rx: rx, tx: tx, at: start)
+        for (i, sample) in samples.enumerated() {
+            rx += UInt64(sample.0)
+            tx += UInt64(sample.1)
+            series.record(rx: rx, tx: tx, at: start.addingTimeInterval(Double(i + 1)))
+        }
+    }
+    #endif
+
     func launch() async {
         await terminateStale()
         let resume = Updater.takeResumeMarker()

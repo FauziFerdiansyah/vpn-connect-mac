@@ -1,10 +1,18 @@
 # VPN Connect untuk macOS
 
+<p align="center"><b>Bahasa Indonesia</b> · <a href="README.en.md">English</a></p>
+
 [![CI](https://github.com/FauziFerdiansyah/vpn-connect-mac/actions/workflows/ci.yml/badge.svg)](https://github.com/FauziFerdiansyah/vpn-connect-mac/actions/workflows/ci.yml)
 [![Rilis](https://img.shields.io/github/v/release/FauziFerdiansyah/vpn-connect-mac)](https://github.com/FauziFerdiansyah/vpn-connect-mac/releases/latest)
 [![Lisensi: GPL v3](https://img.shields.io/badge/lisensi-GPL--3.0-blue)](LICENSE)
 
 Aplikasi VPN satu klik di menu bar Mac untuk server OpenVPN yang meminta password **dan** kode TOTP setiap login. Kode 6 digitnya dihitung sendiri oleh aplikasi, jadi Anda tidak perlu membuka aplikasi authenticator, menyalin kode, lalu menempelkannya sebelum 30 detik habis.
+
+<p>
+  <img src="docs/disconnected.png" width="300" alt="Panel menu bar saat terputus, tema terang">
+  &nbsp;
+  <img src="docs/connected.png" width="300" alt="Panel menu bar saat tersambung, tema gelap, dengan grafik lalu lintas">
+</p>
 
 [Unduh DMG terbaru](../../releases/latest) · macOS 14 Sonoma ke atas · Apple Silicon dan Intel
 
@@ -12,9 +20,9 @@ Aplikasi VPN satu klik di menu bar Mac untuk server OpenVPN yang meminta passwor
 
 | Platform | Repo | Unduh |
 | --- | --- | --- |
+| Android | [vpn-connect-android](https://github.com/FauziFerdiansyah/vpn-connect-android) | [APK](https://github.com/FauziFerdiansyah/vpn-connect-android/releases/latest) |
 | macOS | [vpn-connect-mac](https://github.com/FauziFerdiansyah/vpn-connect-mac) (repo ini) | [DMG](https://github.com/FauziFerdiansyah/vpn-connect-mac/releases/latest) |
 | Windows | [vpn-connect-win](https://github.com/FauziFerdiansyah/vpn-connect-win) | [Installer .exe](https://github.com/FauziFerdiansyah/vpn-connect-win/releases/latest) |
-| Android | [vpn-connect-android](https://github.com/FauziFerdiansyah/vpn-connect-android) | [APK](https://github.com/FauziFerdiansyah/vpn-connect-android/releases/latest) |
 
 Ketiganya memakai cara login, perilaku sambung ulang, dan tampilan yang sama.
 
@@ -26,7 +34,8 @@ Ketiganya memakai cara login, perilaku sambung ulang, dan tampilan yang sama.
 - **Panel menu bar** dengan sakelar sambung dan grafik unduh/unggah 60 detik terakhir yang bergerak mulus. Ikon siput di menu bar menunjukkan status: titik hijau saat tersambung, merah saat terputus.
 - **Pembaruan otomatis.** Versi baru di halaman Releases diunduh di latar belakang dan dipasang sendiri saat VPN tidak tersambung, tanpa instal ulang manual. Unduhan diverifikasi dengan hash SHA-256 dari GitHub dan tanda tangan app, dan VPN tersambung lagi setelah app dibuka ulang.
 - **Log aplikasi** yang bisa disalin, berguna saat bertanya ke admin VPN.
-- **Tema terang, gelap, dan otomatis**, bahasa Indonesia dan Inggris, transparansi jendela bisa diatur.
+- **Bahasa Inggris dan Indonesia**, dipilih dari dropdown di Pengaturan (bawaannya English, atau ikuti bahasa sistem).
+- **Tema terang, gelap, dan otomatis**, transparansi jendela bisa diatur.
 
 ## Privasi
 

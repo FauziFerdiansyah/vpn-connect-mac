@@ -97,7 +97,9 @@ struct PowerToggle: View {
 struct TrafficChart: View {
     let samples: [RateSample]
     let sweeping: Bool
-    @State private var displayedPeak: Double = 1024
+    @State private var animatedPeak: Double?
+    /// The real peak until the first animated change, so the very first frame is already to scale.
+    private var displayedPeak: Double { animatedPeak ?? peak }
 
     private var peak: Double { max(samples.map { max($0.down, $0.up) }.max() ?? 0, 1024) }
 
@@ -125,8 +127,8 @@ struct TrafficChart: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(L("Grafik laju unduh dan unggah 60 detik terakhir, puncak \(humanRate(peak))", "Download and upload rate chart for the last 60 seconds, peak \(humanRate(peak))"))
-        .onAppear { displayedPeak = peak }
-        .onChange(of: peak) { _, new in withAnimation(.easeInOut(duration: 0.7)) { displayedPeak = new } }
+        .onAppear { animatedPeak = peak }
+        .onChange(of: peak) { _, new in withAnimation(.easeInOut(duration: 0.7)) { animatedPeak = new } }
     }
 
     // Sharp in the middle of the strip, a blurred copy fading in at both ends.

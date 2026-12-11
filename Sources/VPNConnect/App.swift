@@ -40,6 +40,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             UpdateSnapshots.render(to: dir)
             return
         }
+        if let dir = ProcessInfo.processInfo.environment["VPN_PANEL_SNAPSHOT_DIR"] {
+            UpdateSnapshots.renderPanels(to: dir)
+            return
+        }
         #endif
         // Two copies would fight over the same management socket and kill each other's tunnel.
         let twins = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "")
@@ -92,6 +96,35 @@ enum UpdateSnapshots {
             }
             Updater.shared.simulate(.installing, release: release)
             save(InstallingOverlay(version: "1.0.2").frame(width: 360, height: 420).background(Backdrop(glow: 1)), dark: dark, name: "installing-\(dark ? "dark" : "light")", dir: dir)
+        }
+        NSApp.terminate(nil)
+    }
+
+    /// README screenshots. Refuses to run under the real bundle id, so the user's own settings are never touched.
+    static func renderPanels(to dir: String) {
+        guard Bundle.main.bundleIdentifier != "com.fauzi.vpnconnect" else { NSApp.terminate(nil); return }
+        let settings = SettingsStore.shared
+        settings.host = "vpn.contoh.id"
+        settings.port = "443"
+        settings.username = "pengguna"
+        let profile = dir + "/contoh.ovpn"
+        FileManager.default.createFile(atPath: profile, contents: Data("client\n".utf8))
+        settings.profilePath = profile
+        let samples = (0..<58).map { i -> (Double, Double) in
+            let wave = sin(Double(i) / 4.3) * 0.5 + sin(Double(i) / 1.9) * 0.5
+            let down = max(200_000 + wave * 400_000 + (i == 30 ? 5_000_000 : 0), 20_000)
+            return (down, down / 6)
+        }
+        for lang in [AppLanguage.id, .en] {
+            settings.language = lang
+            for dark in [false, true] {
+                settings.theme = dark ? .dark : .light
+                let tag = (dark ? "dark" : "light") + (lang == .en ? "-en" : "")
+                VPNController.shared.simulate(phase: .connected, connectedFor: 3725, localIP: "172.27.239.207", samples: samples)
+                save(PopoverView(), dark: dark, name: "panel-connected-\(tag)", dir: dir)
+                VPNController.shared.simulate(phase: .disconnected)
+                save(PopoverView(), dark: dark, name: "panel-disconnected-\(tag)", dir: dir)
+            }
         }
         NSApp.terminate(nil)
     }
