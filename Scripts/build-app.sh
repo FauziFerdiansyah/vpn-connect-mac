@@ -15,7 +15,7 @@ BIN="$(swift build -c release ${ARCHS[@]+"${ARCHS[@]}"} --show-bin-path)/VPNConn
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/VPNConnect"
-cp "$ICON" Resources/snail.png Resources/menubar/*.png "$APP/Contents/Resources/"
+cp "$ICON" Resources/snail.png Resources/snail-turbo-strip.png Resources/menubar/*.png "$APP/Contents/Resources/"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 
 # A stable signing identity keeps Keychain access from prompting again after every rebuild.

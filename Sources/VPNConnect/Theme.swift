@@ -40,6 +40,40 @@ enum Theme {
     static let panelRadius: CGFloat = 22
 
     static var snail: NSImage { Bundle.main.image(forResource: "snail") ?? NSApp.applicationIconImage }
+
+    /// Frames of the animated turbo snail (owner-supplied, same framing as `snail`), cut from one horizontal strip.
+    static let turboFrames: [CGImage] = {
+        guard let url = Bundle.main.url(forResource: "snail-turbo-strip", withExtension: "png"),
+              let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let strip = CGImageSourceCreateImageAtIndex(source, 0, nil), strip.height > 0 else { return [] }
+        let side = strip.height
+        return (0..<strip.width / side).compactMap { strip.cropping(to: CGRect(x: $0 * side, y: 0, width: side, height: side)) }
+    }()
+    static let turboFrameSeconds = 0.041
+}
+
+/// The snail logo; while the VPN is up it swaps to the animated turbo snail, like the Android app.
+struct HeaderLogo: View {
+    let active: Bool
+    var size: CGFloat = 42
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ZStack {
+            Image(nsImage: Theme.snail).resizable().opacity(active && !Theme.turboFrames.isEmpty ? 0 : 1)
+            if active, !Theme.turboFrames.isEmpty {
+                TimelineView(.animation(minimumInterval: Theme.turboFrameSeconds, paused: reduceMotion)) { context in
+                    let frames = Theme.turboFrames
+                    let index = reduceMotion ? 0 : Int(context.date.timeIntervalSinceReferenceDate / Theme.turboFrameSeconds) % frames.count
+                    Image(decorative: frames[index], scale: 1).resizable()
+                }
+                .transition(.opacity)
+            }
+        }
+        .frame(width: size, height: size)
+        .animation(.easeInOut(duration: 0.4), value: active)
+        .accessibilityHidden(true)
+    }
 }
 
 /// Seconds of drift so far. Speed ramps up when the blobs start moving and coasts down when they stop.

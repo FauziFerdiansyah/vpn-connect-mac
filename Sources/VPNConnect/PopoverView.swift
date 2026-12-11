@@ -204,7 +204,7 @@ struct PopoverView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                Image(nsImage: Theme.snail).resizable().frame(width: 42, height: 42).accessibilityHidden(true)
+                HeaderLogo(active: vpn.phase == .connected)
                 Text("VPN Connect").font(.title3.weight(.semibold))
                 Spacer()
                 Button { settings.theme = settings.theme.next } label: {
