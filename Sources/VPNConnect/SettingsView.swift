@@ -11,6 +11,12 @@ struct SettingsView: View {
         ScrollViewReader { proxy in
         Form {
             if !settings.missing.isEmpty { setupSection }
+            Section(L("Bahasa", "Language")) {
+                Picker(L("Bahasa aplikasi", "App language"), selection: $settings.language) {
+                    ForEach(AppLanguage.allCases) { Text($0.label).tag($0) }
+                }
+                .pickerStyle(.menu)
+            }
             serverSection
             accountSection
             cliSection
@@ -18,10 +24,6 @@ struct SettingsView: View {
             Section(L("Tampilan", "Appearance")) {
                 Picker(L("Tema", "Theme"), selection: $settings.theme) {
                     ForEach(AppTheme.allCases) { Text($0.label).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                Picker(L("Bahasa", "Language"), selection: $settings.language) {
-                    ForEach(AppLanguage.allCases) { Text($0.label).tag($0) }
                 }
                 .pickerStyle(.segmented)
                 Slider(value: Binding(get: { 1 - settings.windowOpacity }, set: { settings.windowOpacity = 1 - $0 }), in: 0...0.7) {

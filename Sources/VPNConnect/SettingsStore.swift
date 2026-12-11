@@ -2,16 +2,30 @@ import AppKit
 import ServiceManagement
 import VPNCore
 
+/// Same choices as the Android app. English is the default; "system" follows the Mac's preferred language.
 enum AppLanguage: String, CaseIterable, Identifiable {
-    case id, en
+    case system, id, en
     var id: String { rawValue }
-    var label: String { self == .id ? "Indonesia" : "English" }
+    var label: String {
+        switch self {
+        case .system: return L("Ikuti sistem", "Follow system")
+        case .id: return "Bahasa Indonesia"
+        case .en: return "English"
+        }
+    }
+    var showsIndonesian: Bool {
+        switch self {
+        case .id: return true
+        case .en: return false
+        case .system: return Locale.preferredLanguages.first.map { $0.hasPrefix("id") || $0.hasPrefix("in") } ?? false
+        }
+    }
 }
 
 /// Read by `L` from any context; SettingsStore keeps it in sync with the saved choice.
-var currentLanguage = AppLanguage(rawValue: UserDefaults.standard.string(forKey: "language") ?? "") ?? .id
+var currentLanguage = AppLanguage(rawValue: UserDefaults.standard.string(forKey: "language") ?? "") ?? .en
 
-func L(_ id: String, _ en: String) -> String { currentLanguage == .en ? en : id }
+func L(_ id: String, _ en: String) -> String { currentLanguage.showsIndonesian ? id : en }
 
 enum AppTheme: String, CaseIterable, Identifiable {
     case system, light, dark
