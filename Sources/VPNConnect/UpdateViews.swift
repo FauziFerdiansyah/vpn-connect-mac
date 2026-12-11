@@ -43,14 +43,38 @@ struct SnailTrack: View {
                     }
                     .shadow(color: Theme.accent.opacity(0.45), radius: 6)
                 if snail > 0 {
-                    TurboSnail(size: snail)
-                        .offset(x: (width - snail) * fraction, y: -snail * 0.42)
+                    if progress == nil {
+                        RunningSnail(size: snail, distance: width - snail)
+                            .offset(y: -snail * 0.42)
+                    } else {
+                        TurboSnail(size: snail)
+                            .offset(x: (width - snail) * fraction, y: -snail * 0.42)
+                    }
                 }
             }
             .frame(height: geo.size.height, alignment: .bottom)
             .animation(.easeOut(duration: 0.3), value: progress)
         }
         .frame(height: max(snail * 0.62, 0) + 8)
+    }
+}
+
+/// The turbo snail racing laps along the track, for steps without a percentage. It fades in at the start of each
+/// lap and out at the finish, so the jump back to the start is not seen.
+private struct RunningSnail: View {
+    let size: CGFloat
+    let distance: CGFloat
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        TimelineView(.animation(paused: reduceMotion)) { context in
+            let lap = 1.5
+            let t = reduceMotion ? 1 : context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: lap) / lap
+            let eased = t * t * (3 - 2 * t)
+            TurboSnail(size: size)
+                .offset(x: distance * eased)
+                .opacity(min(1, min(t, 1 - t) * 8))
+        }
     }
 }
 

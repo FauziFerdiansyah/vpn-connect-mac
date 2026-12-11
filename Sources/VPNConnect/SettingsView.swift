@@ -9,7 +9,7 @@ struct SettingsView: View {
         ScrollViewReader { proxy in
         Form {
             if !settings.missing.isEmpty { setupSection }
-            Section(L("Bahasa", "Language")) {
+            Section(header: SectionHeader(title: L("Bahasa", "Language"), icon: "globe")) {
                 Picker(L("Bahasa aplikasi", "App language"), selection: $settings.language) {
                     ForEach(AppLanguage.allCases) { Text($0.label).tag($0) }
                 }
@@ -19,7 +19,7 @@ struct SettingsView: View {
             accountSection
             behaviorSection
             BackupSection()
-            Section(L("Tampilan", "Appearance")) {
+            Section(header: SectionHeader(title: L("Tampilan", "Appearance"), icon: "paintpalette.fill")) {
                 Picker(L("Tema", "Theme"), selection: $settings.theme) {
                     ForEach(AppTheme.allCases) { Text($0.label).tag($0) }
                 }
@@ -37,9 +37,9 @@ struct SettingsView: View {
             }
             UpdateSection()
             LogSection().id("log")
-            Section {
+            Section(header: SectionHeader(title: L("Tutup app", "Close the app"), icon: "power")) {
                 LabeledContent {
-                    Button(L("Keluar dari VPN Connect", "Quit VPN Connect")) { NSApp.terminate(nil) }
+                    Button { NSApp.terminate(nil) } label: { Label(L("Keluar dari VPN Connect", "Quit VPN Connect"), systemImage: "power") }
                 } label: {
                     Text(L("Tutup app", "Close the app"))
                     Text(L("VPN diputus dan ikon di menu bar hilang. Menutup jendela ini saja tidak memutus VPN.", "The VPN disconnects and the menu bar icon goes away. Closing this window alone keeps the VPN up."))
@@ -84,7 +84,7 @@ struct SettingsView: View {
     }
 
     private var serverSection: some View {
-        Section("Server") {
+        Section(header: SectionHeader(title: "Server", icon: "server.rack")) {
             TextField(L("Alamat server", "Server address"), text: $settings.host, prompt: Text(L("vpn.contoh.id", "vpn.example.com")))
             TextField("Port", text: $settings.port, prompt: Text("1194"))
             Picker(L("Protokol", "Protocol"), selection: $settings.proto) {
@@ -105,7 +105,7 @@ struct SettingsView: View {
     }
 
     private var accountSection: some View {
-        Section(L("Akun", "Account")) {
+        Section(header: SectionHeader(title: L("Akun", "Account"), icon: "person.crop.circle.fill")) {
             TextField(L("Nama pengguna", "Username"), text: $settings.username, prompt: Text(L("nama pengguna VPN", "VPN username")))
             SecureField(L("Kata sandi", "Password"), text: $settings.password)
             SecureField("Seed TOTP", text: $settings.totpSeed, prompt: Text(L("kode base32 dari aplikasi autentikator", "base32 code from your authenticator app")))
@@ -124,7 +124,7 @@ struct SettingsView: View {
     }
 
     private var behaviorSection: some View {
-        Section(L("Perilaku", "Behavior")) {
+        Section(header: SectionHeader(title: L("Perilaku", "Behavior"), icon: "gearshape.fill")) {
             Toggle(L("Buka saat login", "Open at login"), isOn: Binding(get: { settings.launchAtLogin }, set: settings.setLaunchAtLogin))
             if let error = settings.launchAtLoginError {
                 Text(error).font(.callout).foregroundStyle(Theme.danger)
@@ -141,13 +141,15 @@ struct SettingsView: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .help(path)
-            Button(L("Pilih…", "Choose…")) {
+            Button {
                 let panel = NSOpenPanel()
                 panel.canChooseDirectories = false
                 panel.allowsMultipleSelection = false
                 panel.allowsOtherFileTypes = true
                 if !path.isEmpty { panel.directoryURL = URL(fileURLWithPath: path).deletingLastPathComponent() }
                 if panel.runModal() == .OK, let url = panel.url { assign(url.path) }
+            } label: {
+                Label(L("Pilih", "Choose"), systemImage: "folder")
             }
         }
     }
@@ -158,7 +160,7 @@ private struct UpdateSection: View {
     @ObservedObject private var updater = Updater.shared
 
     var body: some View {
-        Section(L("Pembaruan", "Updates")) {
+        Section(header: SectionHeader(title: L("Pembaruan", "Updates"), icon: "arrow.down.circle.fill")) {
             LabeledContent(L("Versi saat ini", "Current version"), value: updater.currentVersion)
             Toggle(isOn: $updater.autoUpdate) {
                 Text(L("Perbarui otomatis", "Update automatically"))
@@ -206,16 +208,16 @@ private struct UpdateSection: View {
     private var updateStatus: String {
         switch updater.state {
         case .idle: return L("Belum dicek", "Not checked yet")
-        case .checking: return L("Mengecek…", "Checking…")
+        case .checking: return L("Mengecek", "Checking")
         case .upToDate: return L("Sudah versi terbaru", "You have the latest version")
         case .available(let r): return L("Versi \(r.version) tersedia", "Version \(r.version) available")
         case .downloading(let r):
             if updater.downloadDone { return L("Unduhan selesai 100%", "Download complete 100%") }
-            if updater.verifying { return L("Memeriksa keamanan versi \(r.version)…", "Checking version \(r.version)…") }
-            let percent = updater.progress.map { " \(Int(($0 * 100).rounded()))%" } ?? ""
-            return L("Mengunduh versi \(r.version)…\(percent)", "Downloading version \(r.version)…\(percent)")
+            if updater.verifying { return L("Memeriksa keamanan versi \(r.version)", "Checking version \(r.version)") }
+            let percent = updater.progress.map { " (\(Int(($0 * 100).rounded()))%)" } ?? ""
+            return L("Mengunduh versi \(r.version)\(percent)", "Downloading version \(r.version)\(percent)")
         case .ready(let r): return L("Versi \(r.version) siap dipasang", "Version \(r.version) is ready to install")
-        case .installing: return L("Memasang pembaruan terbaru…", "Installing the latest update…")
+        case .installing: return L("Memasang pembaruan terbaru", "Installing the latest update")
         case .failed(let message): return message
         }
     }
@@ -268,7 +270,7 @@ private struct LogSection: View {
             }
         } header: {
             HStack {
-                Text("Log")
+                SectionHeader(title: "Log", icon: "doc.text.fill")
                 Spacer()
                 Button(L("Bersihkan", "Clear")) {
                     query = ""
@@ -292,6 +294,7 @@ struct BackupSection: View {
     @State private var mode: Mode?
     @State private var passphrase = ""
     @State private var working = false
+    @State private var succeeded = false
     @State private var message: (ok: Bool, text: String)?
     @State private var pendingFile: Data?
 
@@ -301,7 +304,7 @@ struct BackupSection: View {
     }
 
     var body: some View {
-        Section(L("Cadangan", "Backup")) {
+        Section(header: SectionHeader(title: L("Cadangan", "Backup"), icon: "externaldrive.fill")) {
             Text(L("Pindahkan server, akun, seed TOTP, dan profil .ovpn ke laptop lain. Berkas .vpnc dienkripsi dengan kata sandi yang kamu buat, dan bisa dibuka VPN Connect di Mac, Windows, maupun Android.",
                    "Move the server, account, TOTP seed, and .ovpn profile to another computer. The .vpnc file is encrypted with a passphrase you choose and opens in VPN Connect on Mac, Windows, and Android."))
                 .font(.callout).foregroundStyle(Theme.inkMuted)
@@ -312,8 +315,8 @@ struct BackupSection: View {
                     Text(message.text).font(.callout).foregroundStyle(message.ok ? Theme.ink : Theme.danger)
                 }
                 Spacer()
-                Button(L("Impor…", "Import…"), action: chooseImport)
-                Button(L("Ekspor…", "Export…")) { reset(); mode = .export }
+                Button(action: chooseImport) { Label(L("Impor", "Import"), systemImage: "square.and.arrow.down") }
+                Button { reset(); mode = .export } label: { Label(L("Ekspor", "Export"), systemImage: "square.and.arrow.up") }
             }
         }
         .sheet(item: $mode) { mode in sheet(mode) }
@@ -323,6 +326,7 @@ struct BackupSection: View {
         passphrase = ""
         message = nil
         working = false
+        succeeded = false
     }
 
     /// Same look as the "update complete" popup: snail on top, centered title, a glass card, centered buttons.
@@ -337,6 +341,10 @@ struct BackupSection: View {
                 Text(export ? L("Kunci berkas .vpnc dengan kata sandi", "Lock the .vpnc file with a passphrase") : L("Buka berkas .vpnc dari perangkat lain", "Open a .vpnc file from another device"))
                     .font(.callout.weight(.medium)).foregroundStyle(Theme.inkMuted).multilineTextAlignment(.center)
             }
+            if working || succeeded {
+                BackupProgress(export: export, done: succeeded)
+                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
+            } else {
             VStack(alignment: .leading, spacing: 10) {
                 PassphraseField(text: $passphrase, placeholder: export ? L("Buat kata sandi", "Create a passphrase") : L("Kata sandi berkas", "File passphrase"), submit: {
                     if ready { export ? runExport() : runImport() }
@@ -358,9 +366,12 @@ struct BackupSection: View {
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
             .glass(RoundedRectangle(cornerRadius: 16))
+            .transition(.opacity)
+            }
             if let message, !message.ok {
                 Text(message.text).font(.callout).foregroundStyle(Theme.danger).multilineTextAlignment(.center).transition(.opacity)
             }
+            if !working && !succeeded {
             HStack(spacing: 10) {
                 Button(L("Batal", "Cancel")) { self.mode = nil }
                     .buttonStyle(GlassButtonStyle())
@@ -370,21 +381,24 @@ struct BackupSection: View {
                 } label: {
                     HStack(spacing: 8) {
                         if working { Spinner(size: 14) }
-                        Text(working ? (export ? L("Mengenkripsi…", "Encrypting…") : L("Membuka…", "Opening…")) : (export ? L("Ekspor", "Export") : L("Impor", "Import")))
+                        Text(working ? (export ? L("Mengenkripsi", "Encrypting") : L("Membuka", "Opening")) : (export ? L("Ekspor", "Export") : L("Impor", "Import")))
                     }
                 }
                 .buttonStyle(AccentButtonStyle())
                 .keyboardShortcut(.defaultAction)
                 .disabled(!ready)
-                .opacity(ready || working ? 1 : 0.5)
+                .opacity(ready ? 1 : 0.5)
             }
             .padding(.top, 2)
+            }
         }
         .padding(24)
         .frame(width: 340)
         .foregroundStyle(Theme.ink)
         .background(Backdrop(glow: 1).ignoresSafeArea())
         .animation(.easeOut(duration: 0.2), value: message?.text)
+        .animation(.spring(response: 0.45, dampingFraction: 0.85), value: working)
+        .animation(.spring(response: 0.45, dampingFraction: 0.8), value: succeeded)
     }
 
     private func runExport() {
@@ -393,12 +407,17 @@ struct BackupSection: View {
         working = true
         message = nil
         Task {
+            // Keep the animation on screen long enough to read, even when encryption is quick.
+            async let minimum: Void = Task.sleep(for: .milliseconds(900))
             let file = await Task.detached { try? Backup.encrypt(backup, passphrase: secret) }.value
+            try? await minimum
             working = false
             guard let file else {
                 message = (false, L("Cadangan tidak bisa dibuat.", "Could not create the backup."))
                 return
             }
+            succeeded = true
+            try? await Task.sleep(for: .milliseconds(900))
             mode = nil
             let panel = NSSavePanel()
             panel.allowedContentTypes = [.init(filenameExtension: Backup.fileExtension) ?? .data]
@@ -430,14 +449,18 @@ struct BackupSection: View {
         working = true
         message = nil
         Task {
+            async let minimum: Void = Task.sleep(for: .milliseconds(900))
             let result = await Task.detached { () -> Result<BackupData, Error> in
                 Result { try Backup.decrypt(file, passphrase: secret) }
             }.value
+            try? await minimum
             working = false
             switch result {
             case .success(let backup):
                 do {
                     try settings.apply(backup)
+                    succeeded = true
+                    try? await Task.sleep(for: .milliseconds(1100))
                     mode = nil
                     pendingFile = nil
                     let from = ["macos": "Mac", "windows": "Windows", "android": "Android"][backup.exportedFrom] ?? backup.exportedFrom
@@ -492,5 +515,55 @@ private struct PassphraseField: View {
         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(focused ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Theme.hairline), lineWidth: focused ? 2 : 1))
         .animation(.easeOut(duration: 0.15), value: focused)
         .onAppear { focused = true }
+    }
+}
+
+/// Section title with an accent icon next to it.
+struct SectionHeader: View {
+    let title: String
+    let icon: String
+
+    var body: some View {
+        HStack(spacing: 7) {
+            Image(systemName: icon)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Theme.accentStrong)
+                .frame(width: 16)
+            Text(title)
+        }
+    }
+}
+
+/// While a backup is being locked or opened: the turbo snail racing a shimmering bar; then a check mark.
+struct BackupProgress: View {
+    let export: Bool
+    let done: Bool
+    @State private var pop = false
+
+    var body: some View {
+        VStack(spacing: 12) {
+            if done {
+                ZStack {
+                    Circle().fill(Theme.accentGradient).frame(width: 54, height: 54)
+                        .shadow(color: Theme.accent.opacity(0.45), radius: 12)
+                    Image(systemName: "checkmark").font(.system(size: 24, weight: .bold)).foregroundStyle(.white)
+                        .shadow(color: .black.opacity(0.25), radius: 1, y: 1)
+                }
+                .scaleEffect(pop ? 1 : 0.4)
+                .onAppear { withAnimation(.spring(response: 0.4, dampingFraction: 0.55)) { pop = true } }
+                Text(export ? L("Cadangan terkunci", "Backup locked") : L("Cadangan dipasang", "Backup restored")).font(.callout.weight(.semibold))
+            } else {
+                SnailTrack(progress: nil, snail: 34).padding(.top, 6)
+                HStack(spacing: 8) {
+                    Spinner(size: 14)
+                    Text(export ? L("Mengenkripsi cadangan", "Encrypting the backup") : L("Membuka dan memeriksa cadangan", "Opening and checking the backup"))
+                        .font(.callout.weight(.medium))
+                }
+                .foregroundStyle(Theme.inkMuted)
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity)
+        .glass(RoundedRectangle(cornerRadius: 16))
     }
 }
