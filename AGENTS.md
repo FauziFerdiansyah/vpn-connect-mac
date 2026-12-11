@@ -1,0 +1,25 @@
+# AGENTS.md - vpn-connect-mac
+
+## Overview
+Native macOS app (SwiftUI, Swift Package, no third-party dependencies) for the OpenVPN SCRV1 + TOTP setup that the `vpn-m1` CLI in `../vpn-connect` drives. Menu bar popover holds the connect switch and live traffic graph; the main window holds settings.
+
+- `Sources/VPNCore`: pure logic (TOTP, management protocol parsing, rate series, CLI script importer, theme tokens). Unit tested.
+- `Sources/VPNConnect`: app. `VPNController` runs `sudo -n openvpn` and drives it through the management unix socket in `~/Library/Application Support/VPNConnect/mgmt.sock`.
+
+## Commands
+- Tests: `swift test`
+- Debug build: `swift build`
+- App bundle: `Scripts/build-app.sh` (output `build/VPN Connect.app`), add `--install` to copy into /Applications
+- Run: `open "build/VPN Connect.app"`
+
+## Security and operational notes
+- Password and TOTP seed live only in the Keychain (service `com.fauzi.vpnconnect`). Never write them to disk, logs, or UserDefaults. Credentials reach OpenVPN over the management socket, never an auth file.
+- Never print or copy secrets from `../vpn-connect/auto-connect-vpn.sh`, `client.ovpn`, or `.auth.*`. Test fixtures use made-up values.
+- Connecting relies on the sudoers NOPASSWD rule for the openvpn binary that `../vpn-connect/install.sh` installs. The openvpn process is root, so it is stopped with `signal SIGTERM` over the management socket, not `kill`.
+- `VPNController.supervise()` mirrors the CLI supervisor: network fingerprint change, wake after 40 s of sleep, no connection within 45 s (20 s after a drop), or an unexpected exit all trigger a full OpenVPN restart with backoff. Only active when auto-reconnect is on.
+- Before connecting, the app stops a running CLI session with `sudo -n /usr/local/bin/vpn-m1 --down`.
+- Visual style mirrors the Android app in `../vpn-connect-apps` (glass cards over a warm orange/yellow backdrop; `Resources/snail.png` is the transparent in-app mark).
+- UI copy is bilingual: every user-facing string goes through `L("indonesia", "english")` (SettingsStore.swift); the language is chosen in Settings. Indonesian is the default. No em dash characters in UI text. Colors come from `ThemeTokens`; `testThemeContrastMeetsWCAG` must keep passing when they change.
+- `Resources/AppIcon.icns` and `Resources/menubar/*.png` are owner-supplied art. Menu bar: black or white snail with green dot when connected (picked from the menu bar's own appearance), gray snail with red dot when disconnected or failed, plain template while working, so the theme override is applied per window and never to the status item.
+- Rebuilding into `build/` replaces a running app; use `APP_DIR=build/staged Scripts/build-app.sh` while a VPN session is up.
+- App transparency (`windowOpacity`) sets `NSWindow.alphaValue` on the settings window and the menu bar panel, capped at 70% transparent.

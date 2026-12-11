@@ -1,0 +1,154 @@
+import XCTest
+@testable import VPNCore
+
+final class VPNCoreTests: XCTestCase {
+    func testTOTPMatchesRFC6238Vectors() {
+        let seed = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
+        XCTAssertEqual(TOTP.code(seed: seed, at: 59), "287082")
+        XCTAssertEqual(TOTP.code(seed: seed, at: 1_111_111_109), "081804")
+        XCTAssertEqual(TOTP.code(seed: seed, at: 1_234_567_890), "005924")
+        XCTAssertEqual(TOTP.code(seed: seed, at: 2_000_000_000), "279037")
+    }
+
+    func testTOTPRejectsBadSeeds() {
+        XCTAssertNil(TOTP.code(seed: "", at: 59))
+        XCTAssertNil(TOTP.code(seed: "not base32!", at: 59))
+        XCTAssertEqual(TOTP.code(seed: "gezd gnbv gy3t qojq gezd gnbv gy3t qojq", at: 59), "287082")
+        XCTAssertEqual(TOTP.secondsRemaining(at: 60), 30)
+        XCTAssertEqual(TOTP.secondsRemaining(at: 89), 1)
+    }
+
+    func testBase32() {
+        XCTAssertEqual(Base32.decode("MZXW6YTBOI======"), Data("foobar".utf8))
+        XCTAssertNil(Base32.decode("1"))
+    }
+
+    func testSCRV1() {
+        XCTAssertEqual(scrv1Password(password: "pass", otp: "123456"), "SCRV1:cGFzcw==:MTIzNDU2")
+    }
+
+    func testManagementParsing() {
+        XCTAssertEqual(parseManagementLine(">HOLD:Waiting for hold release:0"), .hold)
+        XCTAssertEqual(parseManagementLine(">PASSWORD:Need 'Auth' username/password"), .passwordNeeded(kind: "Auth"))
+        XCTAssertEqual(parseManagementLine(">PASSWORD:Need 'Auth' username/password SC:1,Enter code"), .passwordNeeded(kind: "Auth"))
+        XCTAssertEqual(parseManagementLine(">PASSWORD:Need 'Private Key' password"), .passwordNeeded(kind: "Private Key"))
+        XCTAssertEqual(parseManagementLine(">PASSWORD:Verification Failed: 'Auth'"), .passwordFailed(kind: "Auth"))
+        XCTAssertEqual(parseManagementLine(">PASSWORD:Auth-Token:abc"), .other)
+        XCTAssertEqual(parseManagementLine(">STATE:1700000000,CONNECTED,SUCCESS,10.8.0.6,203.0.113.9,9443,,"),
+                       .state(name: "CONNECTED", detail: "SUCCESS", localIP: "10.8.0.6"))
+        XCTAssertEqual(parseManagementLine(">STATE:1700000000,RECONNECTING,ping-restart,,,,,"),
+                       .state(name: "RECONNECTING", detail: "ping-restart", localIP: nil))
+        XCTAssertEqual(parseManagementLine(">BYTECOUNT:1024,2048"), .byteCount(rx: 1024, tx: 2048))
+        XCTAssertEqual(parseManagementLine(">BYTECOUNT:x,1"), .other)
+        XCTAssertEqual(parseManagementLine(">FATAL:cannot open tun"), .fatal("cannot open tun"))
+        XCTAssertEqual(parseManagementLine("SUCCESS: hold release succeeded"), .other)
+    }
+
+    func testManagementQuote() {
+        XCTAssertEqual(managementQuote(#"a"b\c"#), #""a\"b\\c""#)
+    }
+
+    func testPhaseMapping() {
+        XCTAssertEqual(VPNPhase(openVPNState: "CONNECTED"), .connected)
+        XCTAssertEqual(VPNPhase(openVPNState: "GET_CONFIG"), .connecting)
+        XCTAssertEqual(VPNPhase(openVPNState: "RECONNECTING"), .reconnecting)
+        XCTAssertNil(VPNPhase(openVPNState: "EXITING"))
+        XCTAssertTrue(VPNPhase.connected.isActive)
+        XCTAssertFalse(VPNPhase.failed("x").isActive)
+    }
+
+    func testBackoff() {
+        XCTAssertEqual(backoffDelay(failures: 0), 0)
+        XCTAssertEqual(backoffDelay(failures: 2), 5)
+        XCTAssertEqual(backoffDelay(failures: 99), 60)
+    }
+
+    func testRateSeries() {
+        var s = RateSeries(capacity: 3)
+        let t0 = Date(timeIntervalSince1970: 1000)
+        s.record(rx: 1000, tx: 500, at: t0)
+        XCTAssertTrue(s.samples.isEmpty)
+        s.record(rx: 3000, tx: 600, at: t0 + 1)
+        XCTAssertEqual(s.samples.last, RateSample(time: t0 + 1, down: 2000, up: 100))
+        s.record(rx: 3000, tx: 600, at: t0 + 3)
+        XCTAssertEqual(s.samples.last?.down, 0)
+        s.record(rx: 10, tx: 10, at: t0 + 4)
+        XCTAssertEqual(s.samples.count, 2, "a counter reset is a new baseline, not a sample")
+        s.record(rx: 110, tx: 10, at: t0 + 5)
+        s.record(rx: 210, tx: 10, at: t0 + 6)
+        XCTAssertEqual(s.samples.count, 3)
+        XCTAssertEqual(s.totalDown, 2200)
+        XCTAssertEqual(s.totalUp, 100)
+        s.reset()
+        XCTAssertTrue(s.samples.isEmpty)
+        XCTAssertEqual(s.totalDown, 0)
+    }
+
+    func testFormatting() {
+        XCTAssertEqual(humanBytes(512), "512 B")
+        XCTAssertEqual(humanBytes(1536), "1.5 KB")
+        XCTAssertEqual(humanBytes(200 * 1024 * 1024), "200 MB")
+        XCTAssertEqual(humanRate(2048), "2.0 KB/s")
+        XCTAssertEqual(formatClock(3725), "01:02:05")
+    }
+
+    func testCLIImport() {
+        let script = """
+        #!/usr/bin/env bash
+        TOTP_SEED="FAKESEEDFAKESEED"
+        VPN_USERNAME='someone'
+        VPN_PASSWORD="p@ss=word#1"
+        VPN_REMOTE_HOST=203.0.113.9 # trailing comment
+        export VPN_REMOTE_PORT="9443"
+        VPN_REMOTE_PROTO="tcp-client"
+          VPN_USERNAME="shadowed-later-assignment"
+        OTHER="ignored"
+        """
+        XCTAssertEqual(parseCLIScript(script), CLIConfig(totpSeed: "FAKESEEDFAKESEED", username: "someone", password: "p@ss=word#1",
+                                                         host: "203.0.113.9", port: "9443", proto: "tcp-client"))
+    }
+
+    func testOpenVPNArguments() {
+        let args = openVPNArguments(profile: "/p/c.ovpn", socket: "/s/m.sock", user: "u", host: "h", port: "1", proto: "udp", tag: "t")
+        XCTAssertEqual(Array(args.prefix(5)), ["--config", "/p/c.ovpn", "--management", "/s/m.sock", "unix"])
+        XCTAssertTrue(args.contains("--management-query-passwords"))
+        XCTAssertFalse(args.contains("--auth-user-pass"), "credentials go over the management socket, never a file")
+    }
+
+    func testChartMath() {
+        XCTAssertEqual(ChartMath.lens(0), 0, accuracy: 1e-9)
+        XCTAssertEqual(ChartMath.lens(1), 1, accuracy: 1e-9)
+        XCTAssertEqual(ChartMath.lens(0.5), 0.5, accuracy: 1e-9)
+        XCTAssertTrue(stride(from: 0.01, through: 0.99, by: 0.01).allSatisfy { ChartMath.lens($0) >= 0 && ChartMath.lens($0) <= 1 })
+        XCTAssertEqual(ChartMath.gain(0.5), ChartMath.maxGain, accuracy: 1e-6)
+        XCTAssertEqual(ChartMath.gain(0), 1, accuracy: 1e-6)
+        XCTAssertEqual(ChartMath.smooth(0), 0)
+        XCTAssertEqual(ChartMath.smooth(1), 1)
+        XCTAssertEqual(ChartMath.envelope(0), 0)
+        XCTAssertEqual(ChartMath.envelope(1), 0)
+        XCTAssertGreaterThan(ChartMath.envelope(0.5), 0.9)
+        let edge = Date(timeIntervalSince1970: 1060)
+        XCTAssertEqual(ChartMath.position(edge, edge: edge), 1, accuracy: 1e-9)
+        XCTAssertEqual(ChartMath.position(Date(timeIntervalSince1970: 1000), edge: edge), 0, accuracy: 1e-9)
+    }
+
+    func testStripTimestamp() {
+        XCTAssertEqual(stripOpenVPNTimestamp("2026-11-29 14:00:00 Initialization Sequence Completed"), "Initialization Sequence Completed")
+        XCTAssertEqual(stripOpenVPNTimestamp("sudo: a password is required"), "sudo: a password is required")
+    }
+
+    func testThemeContrastMeetsWCAG() {
+        for (name, t) in [("light", ThemeTokens.light), ("dark", ThemeTokens.dark)] {
+            for (bgName, bg) in [("background", t.background), ("surface", t.surface)] {
+                XCTAssertGreaterThanOrEqual(contrastRatio(t.ink, bg), 4.5, "\(name) ink on \(bgName)")
+                XCTAssertGreaterThanOrEqual(contrastRatio(t.inkMuted, bg), 4.5, "\(name) inkMuted on \(bgName)")
+                XCTAssertGreaterThanOrEqual(contrastRatio(t.danger, bg), 4.5, "\(name) danger on \(bgName)")
+                XCTAssertGreaterThanOrEqual(contrastRatio(t.trackOff, bg), 3, "\(name) off track on \(bgName)")
+                XCTAssertGreaterThanOrEqual(contrastRatio(t.accentStrong, bg), 3, "\(name) download trace on \(bgName)")
+            }
+            XCTAssertGreaterThanOrEqual(contrastRatio(t.onAccent, t.accent), 4.5, "\(name) text on accent")
+            XCTAssertGreaterThanOrEqual(contrastRatio(t.onAccent, t.accentEnd), 4.5, "\(name) text on accent gradient end")
+            XCTAssertGreaterThanOrEqual(contrastRatio(t.knob, t.trackOff), 3, "\(name) knob on off track")
+        }
+    }
+}
