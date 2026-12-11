@@ -223,13 +223,6 @@ struct PopoverView: View {
             }
             .buttonStyle(GlassButtonStyle())
 
-            if let updated = updater.justUpdated, updater.available == nil {
-                UpdatedCard(version: updated.version, highlights: updated.highlights) {
-                    withAnimation { updater.justUpdated = nil }
-                }
-                .padding(.top, 12)
-                .transition(.opacity.combined(with: .scale(scale: 0.96)))
-            }
             if let release = updater.available {
                 UpdateCard(release: release)
                     .padding(.top, 12)

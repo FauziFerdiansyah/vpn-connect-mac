@@ -225,41 +225,64 @@ private struct UpdateSection: View {
 /// Separate view so a new log line redraws only the log, not the whole settings form.
 private struct LogSection: View {
     @ObservedObject private var logs = LogStore.shared
+    @State private var query = ""
+
+    private var shown: [LogLine] {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        return q.isEmpty ? logs.lines : logs.lines.filter { $0.text.localizedCaseInsensitiveContains(q) }
+    }
 
     var body: some View {
         Section {
             if logs.lines.isEmpty {
                 Text(L("Belum ada log. Baris dari OpenVPN muncul di sini setelah kamu menyambungkan VPN.", "No log yet. OpenVPN lines appear here after you connect the VPN.")).foregroundStyle(Theme.inkMuted)
             } else {
+                HStack(spacing: 6) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(Theme.inkMuted)
+                    TextField(L("Cari di log", "Search the log"), text: $query).textFieldStyle(.plain)
+                    if !query.isEmpty {
+                        Text(L("\(shown.count) dari \(logs.lines.count)", "\(shown.count) of \(logs.lines.count)")).font(.caption).foregroundStyle(Theme.inkMuted).monospacedDigit()
+                        Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }
+                            .buttonStyle(.plain).foregroundStyle(Theme.inkMuted)
+                            .accessibilityLabel(L("Hapus pencarian", "Clear search"))
+                    }
+                }
                 ScrollViewReader { proxy in
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 2) {
-                            ForEach(logs.lines) { line in
+                            ForEach(shown) { line in
                                 Text("\(line.time.formatted(date: .omitted, time: .standard))  \(line.text)")
                                     .font(.system(size: 11, design: .monospaced))
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .id(line.id)
                             }
+                            if shown.isEmpty {
+                                Text(L("Tidak ada baris yang cocok.", "No matching lines.")).font(.callout).foregroundStyle(Theme.inkMuted)
+                            }
                         }
                         .textSelection(.enabled)
                     }
                     .frame(height: 200)
-                    .onChange(of: logs.lines.last?.id) { _, id in if let id { proxy.scrollTo(id, anchor: .bottom) } }
+                    .onChange(of: logs.lines.last?.id) { _, id in if let id, query.isEmpty { proxy.scrollTo(id, anchor: .bottom) } }
                 }
             }
         } header: {
             HStack {
                 Text("Log")
                 Spacer()
+                Button(L("Bersihkan", "Clear")) {
+                    query = ""
+                    logs.clear()
+                }
+                .disabled(logs.lines.isEmpty)
                 Button(L("Salin log", "Copy log")) {
                     NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(logs.lines.map(\.text).joined(separator: "\n"), forType: .string)
+                    NSPasteboard.general.setString(shown.map(\.text).joined(separator: "\n"), forType: .string)
                 }
                 .disabled(logs.lines.isEmpty)
             }
         }
     }
-
 }
 
 /// Export and import of the whole setup as an encrypted .vpnc file, to move to another Mac, a Windows PC,

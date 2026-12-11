@@ -208,44 +208,93 @@ struct InstallingOverlay: View {
     }
 }
 
-/// Shown once after the app starts on a newer version: what changed, with a close button.
-struct UpdatedCard: View {
+/// Shown once after the app starts on a newer version: a popup with what changed.
+struct UpdatedPopup: View {
     let version: String
     let highlights: [String]
     let close: () -> Void
+    @State private var appeared = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
-                TurboSnail(size: 38)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(L("Berhasil diperbarui ke versi \(version)", "Updated to version \(version)")).font(.callout.weight(.semibold))
-                    Text(L("Pengaturan dan akun kamu tetap seperti sebelumnya.", "Your settings and account are unchanged.")).font(.caption).foregroundStyle(Theme.inkMuted)
-                }
-                Spacer(minLength: 6)
-                Button(action: close) {
-                    Image(systemName: "xmark").font(.caption.weight(.bold)).frame(width: 22, height: 22)
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(Theme.inkMuted)
-                .accessibilityLabel(L("Tutup", "Close"))
+        VStack(spacing: 14) {
+            TurboSnail(size: 96)
+                .scaleEffect(appeared ? 1 : 0.6)
+                .shadow(color: Theme.accent.opacity(0.35), radius: 16)
+            VStack(spacing: 4) {
+                Text(L("Berhasil diperbarui", "Update complete")).font(.title2.weight(.bold))
+                Text(L("Versi \(version)", "Version \(version)")).font(.callout.weight(.medium)).foregroundStyle(Theme.inkMuted)
             }
             if !highlights.isEmpty {
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(L("Yang baru", "What's new")).font(.caption.weight(.semibold)).foregroundStyle(Theme.inkMuted)
                     ForEach(Array(highlights.enumerated()), id: \.offset) { _, line in
-                        HStack(alignment: .firstTextBaseline, spacing: 6) {
-                            Circle().fill(Theme.accentStrong).frame(width: 5, height: 5)
-                            Text(line).font(.caption).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Circle().fill(Theme.accentStrong).frame(width: 6, height: 6)
+                            Text(localizedHighlight(line, indonesian: currentLanguage.showsIndonesian))
+                                .font(.callout).fixedSize(horizontal: false, vertical: true)
                         }
                     }
                 }
-                .padding(.leading, 4)
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .glass(RoundedRectangle(cornerRadius: 16))
                 .transition(.opacity)
+            } else {
+                Spinner(size: 18).padding(.vertical, 6)
+            }
+            Text(L("Pengaturan dan akun kamu tetap seperti sebelumnya.", "Your settings and account are unchanged."))
+                .font(.caption).foregroundStyle(Theme.inkMuted).multilineTextAlignment(.center)
+            Button(L("Oke", "OK"), action: close)
+                .buttonStyle(AccentButtonStyle())
+                .keyboardShortcut(.defaultAction)
+        }
+        .padding(24)
+        .frame(width: 340)
+        .foregroundStyle(Theme.ink)
+        .background(Backdrop(glow: 1).ignoresSafeArea())
+        .opacity(appeared ? 1 : 0)
+        .animation(.easeOut(duration: 0.3), value: highlights)
+        .onAppear { withAnimation(.spring(response: 0.5, dampingFraction: 0.75)) { appeared = true } }
+    }
+}
+
+/// A floating window for the popup, shown right after the restart even when the menu bar panel is closed.
+@MainActor
+enum UpdatedWindow {
+    private static var panel: NSPanel?
+
+    static func show() {
+        guard panel == nil, let updated = Updater.shared.justUpdated else { return }
+        let host = NSHostingController(rootView: UpdatedHost())
+        let window = NSPanel(contentRect: .zero, styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.isMovableByWindowBackground = true
+        window.level = .floating
+        window.contentViewController = host
+        window.title = L("Berhasil diperbarui ke versi \(updated.version)", "Updated to version \(updated.version)")
+        window.isReleasedWhenClosed = false
+        window.center()
+        window.appearance = SettingsStore.shared.theme.appearance
+        panel = window
+        NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { _ in
+            MainActor.assumeIsolated {
+                Updater.shared.justUpdated = nil
+                panel = nil
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .glass(RoundedRectangle(cornerRadius: 18))
-        .animation(.easeOut(duration: 0.3), value: highlights)
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    static func close() { panel?.close() }
+
+    private struct UpdatedHost: View {
+        @ObservedObject var updater = Updater.shared
+        var body: some View {
+            if let updated = updater.justUpdated {
+                UpdatedPopup(version: updated.version, highlights: updated.highlights) { UpdatedWindow.close() }
+            }
+        }
     }
 }

@@ -146,6 +146,9 @@ final class VPNCoreTests: XCTestCase {
         let body = "## What's new\n- **Faster** updates\n* Fixed `bug`\nplain line\n- third\n- fourth\n- fifth"
         XCTAssertEqual(releaseHighlights(body), ["Faster updates", "Fixed bug", "third", "fourth"])
         XCTAssertEqual(releaseHighlights(""), [])
+        XCTAssertEqual(localizedHighlight("Faster updates / Pembaruan lebih cepat", indonesian: true), "Pembaruan lebih cepat")
+        XCTAssertEqual(localizedHighlight("Faster updates / Pembaruan lebih cepat", indonesian: false), "Faster updates")
+        XCTAssertEqual(localizedHighlight("Only one language", indonesian: true), "Only one language")
     }
 
     private func fixture(_ name: String) throws -> Data {

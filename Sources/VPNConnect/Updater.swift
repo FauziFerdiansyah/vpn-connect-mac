@@ -91,6 +91,11 @@ final class Updater: ObservableObject {
         guard let previous, isNewerVersion(currentVersion, than: previous) else { return }
         justUpdated = (currentVersion, [])
         let version = currentVersion
+        // Give the menu bar item a moment to appear, then pop up what changed.
+        Task {
+            try? await Task.sleep(for: .seconds(1.5))
+            UpdatedWindow.show()
+        }
         Task {
             var request = URLRequest(url: URL(string: "https://api.github.com/repos/FauziFerdiansyah/vpn-connect-mac/releases/tags/v\(version)")!, timeoutInterval: 20)
             request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")

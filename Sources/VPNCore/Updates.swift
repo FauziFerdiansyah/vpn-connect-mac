@@ -60,3 +60,10 @@ public func releaseHighlights(_ body: String, limit: Int = 4) -> [String] {
         .prefix(limit)
         .map { $0 }
 }
+
+/// Release notes carry "English / Indonesian" on one line; returns the half for the app's language.
+public func localizedHighlight(_ line: String, indonesian: Bool) -> String {
+    let parts = line.components(separatedBy: " / ")
+    guard parts.count == 2 else { return line }
+    return (indonesian ? parts[1] : parts[0]).trimmingCharacters(in: .whitespaces)
+}

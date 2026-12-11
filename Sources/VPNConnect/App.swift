@@ -94,6 +94,12 @@ enum UpdateSnapshots {
                 Updater.shared.simulate(state, progress: progress, received: 15_204_352, total: 24_117_248, verifying: verifying, done: done)
                 save(UpdateCard(release: release).padding(16).frame(width: 360).background(Backdrop(glow: 1)), dark: dark, name: "card-\(name)-\(dark ? "dark" : "light")", dir: dir)
             }
+            let lines = ["Encrypted .vpnc backup: export your setup and import it on a new computer / Cadangan .vpnc terenkripsi: ekspor pengaturan lalu impor di komputer baru",
+                         "After an update, the panel shows what changed / Setelah pembaruan, panel menampilkan apa yang berubah",
+                         "Smoother update flow / Alur pembaruan lebih mulus"]
+            currentLanguage = dark ? .id : .en
+            save(UpdatedPopup(version: "1.0.6", highlights: lines, close: {}).clipShape(RoundedRectangle(cornerRadius: 16)), dark: dark, name: "updated-popup-\(dark ? "dark" : "light")", dir: dir)
+            currentLanguage = .en
             Updater.shared.simulate(.installing, release: release)
             save(InstallingOverlay(version: "1.0.2").frame(width: 360, height: 420).background(Backdrop(glow: 1)), dark: dark, name: "installing-\(dark ? "dark" : "light")", dir: dir)
         }

@@ -24,6 +24,8 @@ final class LogStore: ObservableObject {
         if next.count > 500 { next.removeFirst(next.count - 500) }
         lines = next
     }
+
+    func clear() { lines = [] }
 }
 
 @MainActor
