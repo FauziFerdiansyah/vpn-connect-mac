@@ -100,6 +100,8 @@ enum UpdateSnapshots {
             currentLanguage = dark ? .id : .en
             save(UpdatedPopup(version: "1.0.6", highlights: lines, close: {}).clipShape(RoundedRectangle(cornerRadius: 16)), dark: dark, name: "updated-popup-\(dark ? "dark" : "light")", dir: dir)
             currentLanguage = .en
+            save(BackupSection().sheet(.export).clipShape(RoundedRectangle(cornerRadius: 16)), dark: dark, name: "backup-export-\(dark ? "dark" : "light")", dir: dir)
+            save(BackupSection().sheet(.import).clipShape(RoundedRectangle(cornerRadius: 16)), dark: dark, name: "backup-import-\(dark ? "dark" : "light")", dir: dir)
             Updater.shared.simulate(.installing, release: release)
             save(InstallingOverlay(version: "1.0.2").frame(width: 360, height: 420).background(Backdrop(glow: 1)), dark: dark, name: "installing-\(dark ? "dark" : "light")", dir: dir)
         }

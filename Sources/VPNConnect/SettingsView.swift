@@ -287,11 +287,10 @@ private struct LogSection: View {
 
 /// Export and import of the whole setup as an encrypted .vpnc file, to move to another Mac, a Windows PC,
 /// or (later) an Android phone.
-private struct BackupSection: View {
+struct BackupSection: View {
     @ObservedObject private var settings = SettingsStore.shared
     @State private var mode: Mode?
     @State private var passphrase = ""
-    @State private var confirm = ""
     @State private var working = false
     @State private var message: (ok: Bool, text: String)?
     @State private var pendingFile: Data?
@@ -322,49 +321,79 @@ private struct BackupSection: View {
 
     private func reset() {
         passphrase = ""
-        confirm = ""
         message = nil
         working = false
     }
 
-    @ViewBuilder private func sheet(_ mode: Mode) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 10) {
-                Image(systemName: mode == .export ? "lock.doc.fill" : "doc.badge.arrow.up.fill")
-                    .font(.title2).foregroundStyle(Theme.accentStrong)
-                Text(mode == .export ? L("Ekspor cadangan", "Export backup") : L("Impor cadangan", "Import backup"))
-                    .font(.title3.weight(.semibold))
+    func sheet(_ mode: Mode) -> some View {
+        let export = mode == .export
+        let ready = !working && passphrase.count >= (export ? Backup.minPassphrase : 1)
+        return VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 14) {
+                ZStack {
+                    Circle().fill(Theme.accentGradient)
+                    Image(systemName: export ? "lock.fill" : "tray.and.arrow.down.fill")
+                        .font(.system(size: 20, weight: .semibold)).foregroundStyle(Theme.onAccent)
+                }
+                .frame(width: 46, height: 46)
+                .shadow(color: Theme.accent.opacity(0.4), radius: 10, y: 3)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(export ? L("Ekspor cadangan", "Export backup") : L("Impor cadangan", "Import backup")).font(.title3.weight(.bold))
+                    Text(export ? L("Kunci berkas .vpnc dengan kata sandi", "Lock the .vpnc file with a passphrase") : L("Buka berkas .vpnc dari perangkat lain", "Open a .vpnc file from another device"))
+                        .font(.callout).foregroundStyle(Theme.inkMuted)
+                }
             }
-            Text(mode == .export
-                 ? L("Buat kata sandi untuk mengunci berkas ini, minimal \(Backup.minPassphrase) karakter. Kata sandi ini tidak disimpan di mana pun; tanpanya berkas tidak bisa dibuka.",
-                     "Create a passphrase to lock this file, at least \(Backup.minPassphrase) characters. It is not stored anywhere; without it the file cannot be opened.")
-                 : L("Masukkan kata sandi yang dipakai saat berkas ini diekspor. Pengaturan di Mac ini akan diganti isi cadangan.",
-                     "Enter the passphrase used when this file was exported. The settings on this Mac will be replaced by the backup."))
-                .font(.callout).foregroundStyle(Theme.inkMuted).fixedSize(horizontal: false, vertical: true)
-            SecureField(L("Kata sandi cadangan", "Backup passphrase"), text: $passphrase)
-            if mode == .export {
-                SecureField(L("Ulangi kata sandi", "Repeat passphrase"), text: $confirm)
+            VStack(alignment: .leading, spacing: 8) {
+                PassphraseField(text: $passphrase, placeholder: export ? L("Buat kata sandi", "Create a passphrase") : L("Kata sandi berkas", "File passphrase"), submit: {
+                    if ready { export ? runExport() : runImport() }
+                })
+                if export {
+                    HStack(spacing: 6) {
+                        Image(systemName: passphrase.count >= Backup.minPassphrase ? "checkmark.circle.fill" : "circle")
+                            .foregroundStyle(passphrase.count >= Backup.minPassphrase ? Theme.accentStrong : Theme.inkMuted)
+                        Text(L("Minimal \(Backup.minPassphrase) karakter. Catat kata sandinya; tanpa itu berkas tidak bisa dibuka.",
+                               "At least \(Backup.minPassphrase) characters. Write it down; the file cannot be opened without it."))
+                    }
+                    .font(.caption).foregroundStyle(Theme.inkMuted)
+                    .animation(.easeOut(duration: 0.2), value: passphrase.count >= Backup.minPassphrase)
+                } else {
+                    Text(L("Pakai kata sandi yang dibuat saat ekspor. Pengaturan di Mac ini akan diganti isi cadangan.",
+                           "Use the passphrase made when exporting. The settings on this Mac will be replaced by the backup."))
+                        .font(.caption).foregroundStyle(Theme.inkMuted).fixedSize(horizontal: false, vertical: true)
+                }
             }
             if let message, !message.ok {
-                Text(message.text).font(.callout).foregroundStyle(Theme.danger)
+                HStack(spacing: 6) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                    Text(message.text)
+                }
+                .font(.callout).foregroundStyle(Theme.danger)
+                .transition(.opacity)
             }
-            HStack {
-                if working {
-                    Spinner(size: 16)
-                    Text(mode == .export ? L("Mengenkripsi…", "Encrypting…") : L("Membuka…", "Opening…")).font(.callout).foregroundStyle(Theme.inkMuted)
-                }
+            HStack(spacing: 10) {
+                Button(L("Batal", "Cancel")) { self.mode = nil }
+                    .buttonStyle(GlassButtonStyle())
+                    .keyboardShortcut(.cancelAction)
                 Spacer()
-                Button(L("Batal", "Cancel")) { self.mode = nil }.keyboardShortcut(.cancelAction)
-                Button(mode == .export ? L("Ekspor", "Export") : L("Impor", "Import")) {
-                    mode == .export ? runExport() : runImport()
+                Button {
+                    export ? runExport() : runImport()
+                } label: {
+                    HStack(spacing: 8) {
+                        if working { Spinner(size: 14) }
+                        Text(working ? (export ? L("Mengenkripsi…", "Encrypting…") : L("Membuka…", "Opening…")) : (export ? L("Ekspor", "Export") : L("Impor", "Import")))
+                    }
                 }
-                .keyboardShortcut(.defaultAction)
                 .buttonStyle(AccentButtonStyle())
-                .disabled(working || passphrase.count < (mode == .export ? Backup.minPassphrase : 1) || (mode == .export && confirm != passphrase))
+                .keyboardShortcut(.defaultAction)
+                .disabled(!ready)
+                .opacity(ready || working ? 1 : 0.5)
             }
         }
-        .padding(22)
-        .frame(width: 420)
+        .padding(24)
+        .frame(width: 400)
+        .foregroundStyle(Theme.ink)
+        .background(Backdrop(glow: 0.8).ignoresSafeArea())
+        .animation(.easeOut(duration: 0.2), value: message?.text)
     }
 
     private func runExport() {
@@ -433,5 +462,44 @@ private struct BackupSection: View {
                 }
             }
         }
+    }
+}
+
+/// Passphrase input: one field, an eye button to show what was typed, accent ring while focused.
+private struct PassphraseField: View {
+    @Binding var text: String
+    let placeholder: String
+    let submit: () -> Void
+    @State private var visible = false
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "key.fill").foregroundStyle(focused ? Theme.accentStrong : Theme.inkMuted)
+            Group {
+                if visible {
+                    TextField(placeholder, text: $text)
+                } else {
+                    SecureField(placeholder, text: $text)
+                }
+            }
+            .textFieldStyle(.plain)
+            .font(.system(size: 15, design: visible ? .monospaced : .default))
+            .focused($focused)
+            .onSubmit(submit)
+            Button { visible.toggle(); focused = true } label: {
+                Image(systemName: visible ? "eye.slash.fill" : "eye.fill").frame(width: 22, height: 22)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Theme.inkMuted)
+            .help(visible ? L("Sembunyikan", "Hide") : L("Tampilkan", "Show"))
+            .accessibilityLabel(visible ? L("Sembunyikan kata sandi", "Hide passphrase") : L("Tampilkan kata sandi", "Show passphrase"))
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 46)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Theme.glassTop))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(focused ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Theme.hairline), lineWidth: focused ? 2 : 1))
+        .animation(.easeOut(duration: 0.15), value: focused)
+        .onAppear { focused = true }
     }
 }
