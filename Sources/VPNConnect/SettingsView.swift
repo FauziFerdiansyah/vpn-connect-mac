@@ -4,6 +4,7 @@ import VPNCore
 
 struct SettingsView: View {
     @ObservedObject private var settings = SettingsStore.shared
+    @State private var profileNote: String?
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -91,8 +92,29 @@ struct SettingsView: View {
                 Text("TCP").tag("tcp-client")
                 Text("UDP").tag("udp")
             }
-            LabeledContent(L("Profil .ovpn", ".ovpn profile")) {
-                pathPicker(path: settings.profilePath, empty: L("Belum dipilih", "Not selected")) { settings.profilePath = $0 }
+            LabeledContent {
+                pathPicker(path: settings.profilePath, empty: L("Belum dipilih", "Not selected")) { path in
+                    settings.profilePath = path
+                    // The profile knows its server: fill the address, port, and protocol from its first "remote".
+                    if let text = try? String(contentsOfFile: path, encoding: .utf8) {
+                        let info = parseProfileServer(text)
+                        if !info.host.isEmpty {
+                            settings.host = info.host
+                            settings.port = info.port
+                            settings.proto = info.proto
+                            profileNote = L("Server \(info.host), port \(info.port), dan protokol \(info.proto == "udp" ? "UDP" : "TCP") diisi dari profil.",
+                                            "Server \(info.host), port \(info.port), and protocol \(info.proto == "udp" ? "UDP" : "TCP") filled in from the profile.")
+                        }
+                    }
+                }
+            } label: {
+                Text(L("Profil .ovpn", ".ovpn profile"))
+                Text(L("Server, port, dan protokol diisi otomatis dari profil.", "Server, port, and protocol are filled in from the profile."))
+            }
+            if let profileNote {
+                Label(profileNote, systemImage: "checkmark.circle.fill")
+                    .font(.callout)
+                    .foregroundStyle(Theme.accentStrong)
             }
             LabeledContent("OpenVPN") {
                 if let path = settings.openvpnPath {

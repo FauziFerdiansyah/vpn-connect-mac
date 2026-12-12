@@ -71,6 +71,8 @@ public func backoffDelay(failures: Int) -> Int {
 
 public func openVPNArguments(profile: String, socket: String, user: String, host: String, port: String, proto: String, tag: String) -> [String] {
     [
+        // Relative paths inside the profile (ca ca.crt, tls-auth ta.key) resolve against the profile's folder.
+        "--cd", (profile as NSString).deletingLastPathComponent,
         "--config", profile,
         "--management", socket, "unix",
         "--management-client-user", user,

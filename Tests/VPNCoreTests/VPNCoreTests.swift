@@ -110,8 +110,9 @@ final class VPNCoreTests: XCTestCase {
 
     func testOpenVPNArguments() {
         let args = openVPNArguments(profile: "/p/c.ovpn", socket: "/s/m.sock", user: "u", host: "h", port: "1", proto: "udp", tag: "t")
-        XCTAssertEqual(Array(args.prefix(5)), ["--config", "/p/c.ovpn", "--management", "/s/m.sock", "unix"])
+        XCTAssertEqual(Array(args.dropFirst(2).prefix(5)), ["--config", "/p/c.ovpn", "--management", "/s/m.sock", "unix"])
         XCTAssertTrue(args.contains("--management-query-passwords"))
+        XCTAssertEqual(Array(args.prefix(2)), ["--cd", "/p"])
         XCTAssertFalse(args.contains("--auth-user-pass"), "credentials go over the management socket, never a file")
     }
 
@@ -152,6 +153,14 @@ final class VPNCoreTests: XCTestCase {
         XCTAssertEqual(r?.sha256, "957afc53d439c20080bdba837e3247589d7e470ab5edab52e2738e6759a31a5a")
         XCTAssertEqual(r?.notes, "- a / b")
         XCTAssertNil(parseReleaseManifest(Data(json.replacingOccurrences(of: "https://github.com/FauziFerdiansyah/", with: "https://evil.example/").utf8)))
+    }
+
+    func testReadsServerFromProfile() {
+        XCTAssertEqual(parseProfileServer("client\ndev tun\n# remote commented 1\nremote vpn.example.com 9443 tcp\nremote b 1 udp\n"),
+                       ProfileServer(host: "vpn.example.com", port: "9443", proto: "tcp-client"))
+        XCTAssertEqual(parseProfileServer("proto tcp-client\nport 443\nremote 203.0.113.9\n"), ProfileServer(host: "203.0.113.9", port: "443", proto: "tcp-client"))
+        XCTAssertEqual(parseProfileServer("<connection>\nremote 10.0.0.1 1195 udp6\n</connection>\n").proto, "udp")
+        XCTAssertEqual(parseProfileServer("client\n"), ProfileServer(host: "", port: "1194", proto: "udp"))
     }
 
     func testReleaseHighlights() {
