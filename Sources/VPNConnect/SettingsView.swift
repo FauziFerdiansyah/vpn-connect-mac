@@ -20,6 +20,7 @@ struct SettingsView: View {
             accountSection
             behaviorSection
             BackupSection()
+            NetworkSection()
             Section(header: SectionHeader(title: L("Tampilan", "Appearance"), icon: "paintpalette.fill")) {
                 Picker(L("Tema", "Theme"), selection: $settings.theme) {
                     ForEach(AppTheme.allCases) { Text($0.label).tag($0) }
@@ -50,6 +51,8 @@ struct SettingsView: View {
         .formStyle(.grouped)
         .scrollContentBackground(.hidden)
         .stillBackground(glow: 0.6)
+        // Sections that keep their own state do not watch the settings; redraw everything when the language changes.
+        .id(settings.language)
         .tint(Theme.accentStrong)
         .frame(minWidth: 520, minHeight: 480)
         .onChange(of: settings.logRevealRequests, initial: true) { _, requests in
@@ -351,73 +354,47 @@ struct BackupSection: View {
         succeeded = false
     }
 
-    /// Same look as the "update complete" popup: snail on top, centered title, a glass card, centered buttons.
+    /// The shared popup card: badge, close button, title, the passphrase field, and a wide button.
     func sheet(_ mode: Mode) -> some View {
         let export = mode == .export
         let ready = !working && passphrase.count >= (export ? Backup.minPassphrase : 1)
-        return VStack(spacing: 14) {
-            TurboSnail(size: 88)
-                .shadow(color: Theme.accent.opacity(0.35), radius: 16)
-            VStack(spacing: 4) {
-                Text(export ? L("Ekspor cadangan", "Export backup") : L("Impor cadangan", "Import backup")).font(.title2.weight(.bold))
-                Text(export ? L("Kunci berkas .vpnc dengan kata sandi", "Lock the .vpnc file with a passphrase") : L("Buka berkas .vpnc dari perangkat lain", "Open a .vpnc file from another device"))
-                    .font(.callout.weight(.medium)).foregroundStyle(Theme.inkMuted).multilineTextAlignment(.center)
-            }
-            if working || succeeded {
-                BackupProgress(export: export, done: succeeded)
-                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
-            } else {
+        let busy = working || succeeded
+        return PopupCard(badge: L("Cadangan .vpnc", ".vpnc backup"), badgeIcon: export ? "lock.fill" : "tray.and.arrow.down.fill",
+                         title: export ? L("Ekspor cadangan", "Export backup") : L("Impor cadangan", "Import backup"),
+                         subtitle: export
+                            ? L("Kunci server, akun, seed TOTP, dan profil .ovpn dengan kata sandi buatan kamu.", "Lock the server, account, TOTP seed, and .ovpn profile with a passphrase you choose.")
+                            : L("Buka berkas .vpnc dari perangkat lain. Pengaturan di Mac ini akan diganti isinya.", "Open a .vpnc file from another device. The settings on this Mac will be replaced."),
+                         close: busy ? nil : { self.mode = nil },
+                         primary: busy ? nil : PopupAction(title: export ? L("Ekspor", "Export") : L("Impor", "Import"), enabled: ready) {
+                             export ? runExport() : runImport()
+                         },
+                         inSheet: true) {
             VStack(alignment: .leading, spacing: 10) {
-                PassphraseField(text: $passphrase, placeholder: export ? L("Buat kata sandi", "Create a passphrase") : L("Kata sandi berkas", "File passphrase"), submit: {
-                    if ready { export ? runExport() : runImport() }
-                })
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                if busy {
+                    BackupProgress(export: export, done: succeeded)
+                        .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                } else {
+                    PassphraseField(text: $passphrase, placeholder: export ? L("Buat kata sandi", "Create a passphrase") : L("Kata sandi berkas", "File passphrase"), submit: {
+                        if ready { export ? runExport() : runImport() }
+                    })
                     if export {
-                        Image(systemName: passphrase.count >= Backup.minPassphrase ? "checkmark.circle.fill" : "circle")
-                            .foregroundStyle(passphrase.count >= Backup.minPassphrase ? Theme.accentStrong : Theme.inkMuted)
-                    } else {
-                        Circle().fill(Theme.accentStrong).frame(width: 6, height: 6)
+                        HStack(alignment: .firstTextBaseline, spacing: 7) {
+                            Image(systemName: passphrase.count >= Backup.minPassphrase ? "checkmark.circle.fill" : "circle")
+                                .foregroundStyle(passphrase.count >= Backup.minPassphrase ? Theme.accentStrong : Theme.inkMuted)
+                            Text(L("Minimal \(Backup.minPassphrase) karakter. Catat kata sandinya; tanpa itu berkas tidak bisa dibuka.", "At least \(Backup.minPassphrase) characters. Write it down; the file cannot be opened without it."))
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .font(.caption).foregroundStyle(Theme.inkMuted)
+                        .animation(.easeOut(duration: 0.2), value: passphrase.count >= Backup.minPassphrase)
                     }
-                    Text(export
-                         ? L("Minimal \(Backup.minPassphrase) karakter. Catat kata sandinya; tanpa itu berkas tidak bisa dibuka.", "At least \(Backup.minPassphrase) characters. Write it down; the file cannot be opened without it.")
-                         : L("Pakai kata sandi yang dibuat saat ekspor. Pengaturan di Mac ini akan diganti isi cadangan.", "Use the passphrase made when exporting. The settings on this Mac will be replaced by the backup."))
-                        .font(.callout).fixedSize(horizontal: false, vertical: true)
-                }
-                .animation(.easeOut(duration: 0.2), value: passphrase.count >= Backup.minPassphrase)
-            }
-            .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .glass(RoundedRectangle(cornerRadius: 16))
-            .transition(.opacity)
-            }
-            if let message, !message.ok {
-                Text(message.text).font(.callout).foregroundStyle(Theme.danger).multilineTextAlignment(.center).transition(.opacity)
-            }
-            if !working && !succeeded {
-            HStack(spacing: 10) {
-                Button(L("Batal", "Cancel")) { self.mode = nil }
-                    .buttonStyle(GlassButtonStyle())
-                    .keyboardShortcut(.cancelAction)
-                Button {
-                    export ? runExport() : runImport()
-                } label: {
-                    HStack(spacing: 8) {
-                        if working { Spinner(size: 14) }
-                        Text(working ? (export ? L("Mengenkripsi", "Encrypting") : L("Membuka", "Opening")) : (export ? L("Ekspor", "Export") : L("Impor", "Import")))
+                    if let message, !message.ok {
+                        Label(message.text, systemImage: "exclamationmark.triangle.fill")
+                            .font(.callout).foregroundStyle(Theme.danger).transition(.opacity)
                     }
                 }
-                .buttonStyle(AccentButtonStyle())
-                .keyboardShortcut(.defaultAction)
-                .disabled(!ready)
-                .opacity(ready ? 1 : 0.5)
-            }
-            .padding(.top, 2)
             }
         }
-        .padding(24)
-        .frame(width: 340)
-        .foregroundStyle(Theme.ink)
-        .background(Backdrop(glow: 1).ignoresSafeArea())
+        .popupSheet()
         .animation(.easeOut(duration: 0.2), value: message?.text)
         .animation(.spring(response: 0.45, dampingFraction: 0.85), value: working)
         .animation(.spring(response: 0.45, dampingFraction: 0.8), value: succeeded)
@@ -584,8 +561,45 @@ struct BackupProgress: View {
                 .foregroundStyle(Theme.inkMuted)
             }
         }
-        .padding(16)
+        .padding(.vertical, 8)
         .frame(maxWidth: .infinity)
-        .glass(RoundedRectangle(cornerRadius: 16))
+    }
+}
+
+/// "Restore internet" for when the internet stops working after disconnecting the VPN.
+private struct NetworkSection: View {
+    @ObservedObject private var repair = NetworkRepair.shared
+    @ObservedObject private var vpn = VPNController.shared
+
+    var body: some View {
+        let active = vpn.phase.isActive
+        Section(header: SectionHeader(title: L("Jaringan", "Network"), icon: "wifi")) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(L("Internet tidak jalan setelah VPN diputus?", "No internet after disconnecting the VPN?")).font(.body.weight(.medium))
+                Text(L("Tombol ini membersihkan sisa sesi VPN: menghentikan OpenVPN yang masih tertinggal, menghapus rute VPN, memperbarui alamat Wi-Fi atau Ethernet (hanya yang memakai DHCP), dan membersihkan cache DNS. macOS akan meminta password admin Mac. Pengaturan VPN kamu tidak diubah.",
+                       "This cleans up what a VPN session left behind: stops a leftover OpenVPN, removes VPN routes, renews the Wi-Fi or Ethernet address (only where DHCP is used), and flushes the DNS cache. macOS asks for your Mac admin password. Your VPN settings are not changed."))
+                    .font(.callout).foregroundStyle(Theme.inkMuted).fixedSize(horizontal: false, vertical: true)
+            }
+            HStack(spacing: 8) {
+                switch repair.state {
+                case .working:
+                    Spinner(size: 14)
+                    Text(L("Memulihkan koneksi", "Restoring the connection")).font(.callout).foregroundStyle(Theme.inkMuted)
+                case .done(let ok, let message):
+                    Image(systemName: ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill").foregroundStyle(ok ? Theme.accentStrong : Theme.danger)
+                    Text(message).font(.callout).foregroundStyle(ok ? Theme.ink : Theme.danger).fixedSize(horizontal: false, vertical: true)
+                case .idle:
+                    if active {
+                        Image(systemName: "info.circle").foregroundStyle(Theme.inkMuted)
+                        Text(L("Putus VPN dulu untuk memakai ini.", "Disconnect the VPN first to use this.")).font(.callout).foregroundStyle(Theme.inkMuted)
+                    }
+                }
+                Spacer()
+                Button { Task { await repair.run() } } label: {
+                    Label(L("Pulihkan koneksi", "Restore internet"), systemImage: "arrow.triangle.2.circlepath")
+                }
+                .disabled(active || repair.state == .working)
+            }
+        }
     }
 }
