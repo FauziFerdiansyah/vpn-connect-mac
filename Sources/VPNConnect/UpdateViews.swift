@@ -297,3 +297,56 @@ enum UpdatedWindow {
         }
     }
 }
+
+/// The release history, opened from the Changelog section at the bottom of Settings.
+struct ChangelogPopup: View {
+    let version: String
+    let close: () -> Void
+    @State private var appeared = false
+
+    var body: some View {
+        PopupCard(badge: L("Versi \(version)", "Version \(version)"), badgeIcon: "sparkles",
+                  title: L("Yang baru", "What's new"), subtitle: nil, close: close,
+                  primary: PopupAction(title: L("Tutup", "Close"), action: close)) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    ForEach(Changelog.entries, id: \.version) { entry in
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("v\(entry.version)").font(.callout.weight(.semibold)).foregroundStyle(Theme.ink)
+                            ForEach(entry.lines, id: \.self) { line in
+                                HStack(alignment: .firstTextBaseline, spacing: 9) {
+                                    Image(systemName: "checkmark.circle.fill").font(.system(size: 12)).foregroundStyle(Theme.accentStrong)
+                                    Text(line).font(.system(size: 13)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            .frame(maxHeight: 360)
+        }
+        .scaleEffect(appeared ? 1 : 0.92)
+        .opacity(appeared ? 1 : 0)
+        .onAppear { withAnimation(.spring(response: 0.45, dampingFraction: 0.78)) { appeared = true } }
+    }
+}
+
+/// A floating window for the changelog popup, so it also works while the settings window is closed.
+@MainActor
+enum ChangelogWindow {
+    private static var panel: PopupPanel?
+
+    static func show() {
+        guard panel == nil else { panel?.makeKeyAndOrderFront(nil); return }
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        let window = PopupPanel.make(ChangelogPopup(version: version) { ChangelogWindow.close() })
+        panel = window
+        NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { _ in
+            MainActor.assumeIsolated { panel = nil }
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    static func close() { panel?.close() }
+}

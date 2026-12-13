@@ -47,6 +47,7 @@ struct SettingsView: View {
                     Text(L("VPN diputus dan ikon di menu bar hilang. Menutup jendela ini saja tidak memutus VPN.", "The VPN disconnects and the menu bar icon goes away. Closing this window alone keeps the VPN up."))
                 }
             }
+            ChangelogSection()
         }
         .formStyle(.grouped)
         .scrollContentBackground(.hidden)
@@ -599,6 +600,22 @@ private struct NetworkSection: View {
                     Label(L("Pulihkan koneksi", "Restore internet"), systemImage: "arrow.triangle.2.circlepath")
                 }
                 .disabled(active || repair.state == .working)
+            }
+        }
+    }
+}
+
+/// The changelog entry point at the very bottom of Settings.
+private struct ChangelogSection: View {
+    private var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "" }
+
+    var body: some View {
+        Section(header: SectionHeader(title: L("Catatan perubahan", "Changelog"), icon: "doc.text.fill")) {
+            LabeledContent {
+                Button { ChangelogWindow.show() } label: { Label(L("Lihat yang berubah", "View what changed"), systemImage: "sparkles") }
+            } label: {
+                Text(L("Versi \(version)", "Version \(version)"))
+                Text(L("Riwayat perubahan tiap versi, dalam aplikasi.", "What changed in each version, inside the app."))
             }
         }
     }

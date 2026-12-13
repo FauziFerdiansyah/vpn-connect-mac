@@ -1,0 +1,92 @@
+import Foundation
+
+/// One release in the changelog: version plus its highlights in both app languages.
+struct ChangelogEntry {
+    let version: String
+    let english: [String]
+    let indonesian: [String]
+
+    var lines: [String] { currentLanguage.showsIndonesian ? indonesian : english }
+}
+
+/// The app's own release history, embedded so it works offline. Newest first; add an entry at the top on each release.
+enum Changelog {
+    static let entries: [ChangelogEntry] = [
+        ChangelogEntry(version: "1.0.12", english: [
+            "A Changelog section at the bottom of Settings opens this history as a popup",
+        ], indonesian: [
+            "Bagian Catatan perubahan di paling bawah Pengaturan membuka riwayat ini sebagai popup",
+        ]),
+        ChangelogEntry(version: "1.0.11", english: [
+            "Backup, update, and post-update popups share one card style",
+            "Settings > Network > \"Restore internet\" cleans up the connection after a VPN drop",
+            "Every Settings section now follows the language change right away",
+            "The main README is now in English",
+        ], indonesian: [
+            "Popup cadangan, pembaruan, dan selesai diperbarui memakai satu gaya kartu",
+            "Pengaturan > Jaringan > \"Pulihkan koneksi\" membersihkan koneksi setelah VPN terputus",
+            "Semua bagian Pengaturan kini langsung mengikuti pergantian bahasa",
+            "README utama sekarang bahasa Inggris",
+        ]),
+        ChangelogEntry(version: "1.0.10", english: [
+            "Choosing an .ovpn profile fills the server, port, and protocol automatically",
+            "OpenVPN now starts from the profile folder, so profiles that reference files next to them work",
+            "The app no longer asks for the Keychain password when it opens",
+        ], indonesian: [
+            "Memilih profil .ovpn mengisi server, port, dan protokol otomatis",
+            "OpenVPN kini dijalankan dari folder profil, jadi profil yang merujuk berkas di sebelahnya ikut terbaca",
+            "App tidak lagi meminta password Keychain saat dibuka",
+        ]),
+        ChangelogEntry(version: "1.0.9", english: [
+            "Section titles and buttons have icons; no more text symbols or trailing dots",
+            "The update check now reads latest.json from the release, so it no longer hits GitHub's rate limit",
+            "Backup popup matches the update popup and animates while working",
+        ], indonesian: [
+            "Judul bagian dan tombol punya ikon; tidak ada lagi simbol teks atau titik-titik",
+            "Pengecekan update kini membaca latest.json dari rilis, jadi tidak kena batas GitHub",
+            "Popup cadangan menyamai popup update dan beranimasi saat bekerja",
+        ]),
+        ChangelogEntry(version: "1.0.8", english: [
+            "Text checkmarks replaced with drawn icons",
+            "Backup and update popups restyled",
+        ], indonesian: [
+            "Tanda centang teks diganti ikon gambar",
+            "Popup cadangan dan update diperbarui gayanya",
+        ]),
+        ChangelogEntry(version: "1.0.7", english: [
+            "The \"Update complete\" popup now appears in the middle of the screen after an update, even when the panel is closed",
+            "Log search: matching lines are counted; the Copy button copies only the results",
+            "Backup passphrase is a single field with a show button",
+        ], indonesian: [
+            "Popup \"Berhasil diperbarui\" kini muncul di tengah layar setelah update, meski panel tertutup",
+            "Cari di log: baris yang cocok dihitung; tombol Salin hanya menyalin hasilnya",
+            "Kata sandi cadangan satu kolom dengan tombol tampilkan",
+        ]),
+        ChangelogEntry(version: "1.0.6", english: [
+            "Encrypted .vpnc backups: export the whole setup to move Macs, and import it on Windows too",
+            "Password and TOTP seed moved out of the Keychain, so the app no longer asks for the login password",
+        ], indonesian: [
+            "Cadangan terenkripsi .vpnc: ekspor seluruh pengaturan untuk pindah Mac, dan impor juga di Windows",
+            "Password dan seed TOTP pindah dari Keychain, jadi app tidak lagi meminta password login",
+        ]),
+        ChangelogEntry(version: "1.0.5", english: [
+            "Releases are now signed with the \"VPN Connect Release\" certificate, with no email address in it",
+        ], indonesian: [
+            "Rilis kini ditandatangani sertifikat \"VPN Connect Release\", tanpa alamat email di dalamnya",
+        ]),
+        ChangelogEntry(version: "1.0.4", english: [
+            "After an update the app shows what changed, in the app's language",
+        ], indonesian: [
+            "Setelah update app menampilkan yang berubah, dalam bahasa aplikasi",
+        ]),
+        ChangelogEntry(version: "1.0.3", english: [
+            "In-app updates: check, download, verify, and install without leaving the app; the VPN reconnects afterwards",
+            "Update progress bar with percentage, verification, and install states",
+            "Settings scrolls smoothly at high refresh rates",
+        ], indonesian: [
+            "Pembaruan dari dalam app: cek, unduh, periksa, dan pasang tanpa keluar app; VPN tersambung lagi setelahnya",
+            "Bar progres update dengan persentase, pemeriksaan, dan status pemasangan",
+            "Pengaturan menggulir mulus di layar refresh tinggi",
+        ]),
+    ]
+}
