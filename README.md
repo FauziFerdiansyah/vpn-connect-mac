@@ -1,98 +1,98 @@
-# VPN Connect untuk macOS
+# VPN Connect for macOS
 
-<p align="center"><b>Bahasa Indonesia</b> · <a href="README.en.md">English</a></p>
+<p align="center"><a href="README.id.md">Bahasa Indonesia</a> · <b>English</b></p>
 
 [![CI](https://github.com/FauziFerdiansyah/vpn-connect-mac/actions/workflows/ci.yml/badge.svg)](https://github.com/FauziFerdiansyah/vpn-connect-mac/actions/workflows/ci.yml)
-[![Rilis](https://img.shields.io/github/v/release/FauziFerdiansyah/vpn-connect-mac)](https://github.com/FauziFerdiansyah/vpn-connect-mac/releases/latest)
-[![Lisensi: GPL v3](https://img.shields.io/badge/lisensi-GPL--3.0-blue)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/FauziFerdiansyah/vpn-connect-mac)](https://github.com/FauziFerdiansyah/vpn-connect-mac/releases/latest)
+[![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
 
-Aplikasi VPN satu klik di menu bar Mac untuk server OpenVPN yang meminta password **dan** kode TOTP setiap login. Kode 6 digitnya dihitung sendiri oleh aplikasi, jadi Anda tidak perlu membuka aplikasi authenticator, menyalin kode, lalu menempelkannya sebelum 30 detik habis.
+A one-click VPN app in the Mac menu bar for OpenVPN servers that ask for a password **and** a TOTP code at every login. The app computes the 6-digit code itself, so you never open an authenticator app, copy the code, and paste it before the 30 seconds run out.
 
 <p>
-  <img src="docs/disconnected.png" width="300" alt="Panel menu bar saat terputus, tema terang">
+  <img src="docs/disconnected-en.png" width="300" alt="Menu bar panel while disconnected, light theme">
   &nbsp;
-  <img src="docs/connected.png" width="300" alt="Panel menu bar saat tersambung, tema gelap, dengan grafik lalu lintas">
+  <img src="docs/connected-en.png" width="300" alt="Menu bar panel while connected, dark theme, with the traffic chart">
 </p>
 
-[Unduh DMG terbaru](../../releases/latest) · macOS 14 Sonoma ke atas · Apple Silicon dan Intel
+[Download the latest DMG](../../releases/latest) · macOS 14 Sonoma and later · Apple Silicon and Intel
 
-## Versi lain
+## Other versions
 
-| Platform | Repo | Unduh |
+| Platform | Repo | Download |
 | --- | --- | --- |
 | Android | [vpn-connect-android](https://github.com/FauziFerdiansyah/vpn-connect-android) | [APK](https://github.com/FauziFerdiansyah/vpn-connect-android/releases/latest) |
-| macOS | [vpn-connect-mac](https://github.com/FauziFerdiansyah/vpn-connect-mac) (repo ini) | [DMG](https://github.com/FauziFerdiansyah/vpn-connect-mac/releases/latest) |
+| macOS | [vpn-connect-mac](https://github.com/FauziFerdiansyah/vpn-connect-mac) (this repo) | [DMG](https://github.com/FauziFerdiansyah/vpn-connect-mac/releases/latest) |
 | Windows | [vpn-connect-win](https://github.com/FauziFerdiansyah/vpn-connect-win) | [Installer .exe](https://github.com/FauziFerdiansyah/vpn-connect-win/releases/latest) |
 
-Ketiganya memakai cara login, perilaku sambung ulang, dan tampilan yang sama.
+All three share the same login method, reconnect behavior, and look.
 
-## Kelebihan
+## Features
 
-- **Tanpa salin-tempel OTP.** Kode TOTP (RFC 6238) dibuat saat menyambung dan dikirim bersama password dalam format SCRV1 (static challenge OpenVPN).
-- **Paham aturan "kode sekali pakai".** Kalau server menolak kode, aplikasi menunggu jendela 30 detik berikutnya lalu mencoba lagi. Setelah 3 kali ditolak, aplikasi berhenti dan memberi tahu alasannya.
-- **Sambung ulang otomatis.** Ganti WiFi atau bangun dari sleep langsung memicu sambung ulang lewat jaringan baru, dengan jeda bertahap (0, 2, 5, 10, 20, 30, 60 detik). Saat jaringan hilang, aplikasi menunggu sampai jaringan kembali.
-- **Panel menu bar** dengan sakelar sambung dan grafik unduh/unggah 60 detik terakhir yang bergerak mulus. Ikon siput di menu bar menunjukkan status: titik hijau saat tersambung, merah saat terputus.
-- **Pembaruan otomatis.** Versi baru di halaman Releases diunduh di latar belakang dan dipasang sendiri saat VPN tidak tersambung, tanpa instal ulang manual. Unduhan diverifikasi dengan hash SHA-256 dari GitHub dan tanda tangan app, dan VPN tersambung lagi setelah app dibuka ulang.
-- **Cadangan `.vpnc`.** Ekspor server, akun, seed TOTP, dan profil `.ovpn` ke satu berkas terenkripsi (dikunci kata sandi buatan kamu), lalu impor di laptop baru. Berkasnya bisa dibuka VPN Connect di Mac, Windows, dan Android ([format](docs/vpnc-format.md)).
-- **Log aplikasi** yang bisa disalin, berguna saat bertanya ke admin VPN.
-- **Bahasa Inggris dan Indonesia**, dipilih dari dropdown di Pengaturan (bawaannya English, atau ikuti bahasa sistem).
-- **Tema terang, gelap, dan otomatis**, transparansi jendela bisa diatur.
+- **No OTP copy and paste.** The TOTP code (RFC 6238) is generated when connecting and sent with the password in SCRV1 format (OpenVPN static challenge).
+- **Understands one-time codes.** If the server rejects a code, the app waits for the next 30-second window and tries again. After 3 rejections it stops and tells you why.
+- **Automatic reconnect.** Switching Wi-Fi or waking from sleep reconnects over the new network right away, with growing pauses between attempts (0, 2, 5, 10, 20, 30, 60 seconds). When the network is gone, the app waits until it comes back.
+- **Menu bar panel** with the connect switch and a smoothly moving download/upload chart for the last 60 seconds. The snail icon in the menu bar shows the state: green dot when connected, red when disconnected.
+- **Automatic updates.** New versions on the Releases page download in the background and install by themselves while the VPN is off, with no manual reinstall. Downloads are checked against GitHub's SHA-256 hash and the app signature, and the VPN reconnects after the app restarts.
+- **`.vpnc` backups.** Export the server, account, TOTP seed, and `.ovpn` profile into one encrypted file (locked with a passphrase you choose), then import it on a new computer. The file opens in VPN Connect on Mac, Windows, and Android ([format](docs/vpnc-format.md)).
+- **Copyable app log**, handy when asking the VPN admin for help.
+- **English and Indonesian**, chosen from a dropdown in Settings (English by default, or follow the system language).
+- **Light, dark, and automatic theme**, with adjustable window transparency.
 
-## Privasi
+## Privacy
 
-- Tidak ada akun, analitik, iklan, atau pelacak. Tidak ada dependensi pihak ketiga.
-- Password dan TOTP seed disimpan di berkas terenkripsi (AES-GCM) di folder app yang hanya bisa dibaca akun Mac kamu.
-- Kredensial dikirim ke OpenVPN lewat socket management lokal, tidak pernah ditulis sebagai file auth.
-- DMG di halaman Releases kosong: tidak berisi akun, server, atau sertifikat siapa pun.
+- No accounts, analytics, ads, or trackers. No third-party dependencies.
+- The password and TOTP seed are stored in an encrypted file (AES-GCM) in the app's folder, readable only by your Mac account.
+- Credentials reach OpenVPN over a local management socket and are never written to an auth file.
+- The DMG on the Releases page is empty: it contains nobody's account, server, or certificates.
 
-Catatan jujur: aturan sudoers yang dipasang tombol "Pasang izin OpenVPN" mengizinkan akun Mac Anda menjalankan `openvpn` sebagai root tanpa password. Program lain yang berjalan di akun yang sama bisa memanfaatkannya untuk mendapat akses root. Kalau itu tidak bisa diterima, hapus `/etc/sudoers.d/vpnconnect` dan jangan pakai app ini.
+Honest note: the sudoers rule installed by the "Install OpenVPN permission" button lets your Mac account run `openvpn` as root without a password. Other programs running under the same account could use it to gain root access. If that is not acceptable, delete `/etc/sudoers.d/vpnconnect` and do not use this app.
 
-## Cara pakai
+## How to use
 
-1. Pasang OpenVPN: `brew install openvpn`
-2. Unduh DMG dari [Releases](../../releases/latest), buka, lalu seret **VPN Connect** ke **Applications**.
-3. App belum dinotarisasi Apple. Saat pertama dibuka, buka **System Settings > Privacy & Security** lalu klik **Open Anyway**.
-4. Isi Pengaturan:
-   - Alamat server, port, dan protokol (TCP/UDP)
-   - File `.ovpn` dari admin VPN
-   - Username, password, dan TOTP seed (base32, kunci yang sama dengan yang dipindai Google Authenticator dari QR code)
-5. Klik **Pasang izin OpenVPN** sekali (macOS meminta password admin Mac), supaya OpenVPN bisa dijalankan tanpa password setiap kali menyambung.
-6. Klik ikon siput di menu bar, lalu nyalakan sakelarnya.
+1. Install OpenVPN: `brew install openvpn`
+2. Download the DMG from [Releases](../../releases/latest), open it, and drag **VPN Connect** to **Applications**.
+3. The app is not notarized by Apple. On first launch, open **System Settings > Privacy & Security** and click **Open Anyway**.
+4. Fill in Settings:
+   - Server address, port, and protocol (TCP/UDP)
+   - The `.ovpn` file from the VPN admin
+   - Username, password, and TOTP seed (base32, the same key Google Authenticator scans from the QR code)
+5. Click **Install OpenVPN permission** once (macOS asks for the Mac admin password), so OpenVPN can start without a password every time.
+6. Click the snail icon in the menu bar and turn on the switch.
 
-## Kebutuhan
+## Requirements
 
-- macOS 14 Sonoma atau lebih baru
-- OpenVPN dari Homebrew
-- Server OpenVPN yang memakai password + TOTP lewat static challenge (SCRV1)
+- macOS 14 Sonoma or later
+- OpenVPN from Homebrew
+- An OpenVPN server that uses password + TOTP through static challenge (SCRV1)
 
-## Build dari source
+## Build from source
 
-Butuh Swift 5.10+ (Xcode 16 atau Command Line Tools).
+Requires Swift 5.10+ (Xcode 16 or Command Line Tools).
 
 ```bash
-swift test                      # unit test
+swift test                      # unit tests
 Scripts/build-app.sh            # build/VPN Connect.app
-Scripts/make-dmg.sh             # DMG universal (Apple Silicon + Intel)
+Scripts/make-dmg.sh             # universal DMG (Apple Silicon + Intel)
 ```
 
-## Cara kerjanya
+## How it works
 
-`VPNController` menjalankan `openvpn` lewat `sudo -n` (diizinkan aturan sudoers khusus untuk binary openvpn) dan mengendalikannya lewat socket management unix di `~/Library/Application Support/VPNConnect`. Aplikasi menjawab permintaan kredensial dengan SCRV1, lalu mengawasi jaringan, sleep, dan batas waktu sambungan; kalau perlu, OpenVPN dimulai ulang dari nol supaya rute lama tidak tertinggal. Logika murninya ada di `Sources/VPNCore` dan diuji unit.
+`VPNController` runs `openvpn` through `sudo -n` (allowed by a sudoers rule just for the openvpn binary) and drives it over a unix management socket in `~/Library/Application Support/VPNConnect`. The app answers the credential prompt with SCRV1, then watches the network, sleep, and connection deadlines; when needed, OpenVPN is restarted from scratch so stale routes do not linger. The pure logic lives in `Sources/VPNCore` and is unit tested.
 
-## Berkontribusi
+## Contributing
 
-Laporan bug, ide, dan pull request sangat diterima. Baca [CONTRIBUTING.md](CONTRIBUTING.md) untuk cara memulai, dan [Discussions](../../discussions) untuk bertanya. Setiap pull request otomatis diuji CI.
+Bug reports, ideas, and pull requests are very welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) to get started, and ask questions in [Discussions](../../discussions). Every pull request is tested by CI.
 
-## Dukung proyek ini
+## Support the project
 
-Kalau aplikasi ini menghemat waktu Anda, dukungan lewat [Saweria](https://saweria.co/fauzi18) membantu pengembangannya tetap jalan.
+If the app saves you time, support through [Saweria](https://saweria.co/fauzi18) helps keep development going.
 
-## Lisensi
+## License
 
-Kode aplikasi ini berlisensi [GNU GPL v3](LICENSE). Anda boleh memakai, mengubah, dan mendistribusikannya, termasuk untuk komersial, dengan syarat mencantumkan hak cipta asli dan merilis source code versi turunan di bawah lisensi yang sama.
+The app code is licensed under the [GNU GPL v3](LICENSE). You may use, change, and distribute it, commercially too, as long as you keep the original copyright and release the source of derived versions under the same license.
 
-OpenVPN tidak dibundel; aplikasi memakai OpenVPN yang Anda pasang sendiri. VPN Connect tidak berafiliasi dengan OpenVPN Inc.
+OpenVPN is not bundled; the app uses the OpenVPN you install yourself. VPN Connect is not affiliated with OpenVPN Inc.
 
 ---
 
-Dibuat oleh [fauzi-is-a.dev](https://fauzi-is-a.dev)
+Made by [fauzi-is-a.dev](https://fauzi-is-a.dev)
