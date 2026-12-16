@@ -116,7 +116,8 @@ struct Backdrop: View {
         let blobColors = dark ? Theme.darkBlobs : Theme.lightBlobs
         ZStack {
             LinearGradient(colors: [Theme.solid(tokens.background), Theme.solid(tokens.surface)], startPoint: .top, endPoint: .bottom)
-            TimelineView(.animation(paused: !(drift || coasting))) { context in
+            // The drift is slow, so 30 fps is plenty and keeps scrolling cheap.
+            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !(drift || coasting))) { context in
                 Canvas { ctx, size in
                     let t = clock.advance(to: context.date, moving: drift)
                     let seeds = clock.seeds

@@ -4,7 +4,6 @@ import VPNCore
 
 struct SettingsView: View {
     @ObservedObject private var settings = SettingsStore.shared
-    @ObservedObject private var vpn = VPNController.shared
     @State private var profileNote: String?
 
     var body: some View {
@@ -76,7 +75,7 @@ struct SettingsView: View {
                 .frame(maxWidth: .infinity)
             }
             .scrollContentBackground(.hidden)
-            .themedBackground(glow: vpn.phase == .connected ? 1 : 0.6, moving: vpn.phase == .connected)
+            .background(SettingsBackdrop())
             .foregroundStyle(Theme.ink)
             // Sections that keep their own state do not watch the settings; redraw everything when the language changes.
             .id(settings.language)
@@ -286,6 +285,7 @@ private struct UpdateSection: View {
                 } else {
                     Button(L("Cek update", "Check for updates")) { Task { await updater.check() } }
                         .disabled(updater.state == .checking || updater.state == .installing)
+                        .opacity(updater.state == .installing ? 0 : 1)
                 }
             }
         }
@@ -655,6 +655,18 @@ private struct SettingsCard<Trailing: View, Content: View>: View {
             .glass(RoundedRectangle(cornerRadius: 16, style: .continuous))
             .shadow(color: Color.black.opacity(0.08), radius: 10, y: 4)
         }
+    }
+}
+
+/// The settings backdrop watches the VPN itself so the whole settings tree is not re-evaluated on every
+/// traffic tick; drawingGroup flattens the drifting blobs into one GPU texture so scrolling stays light.
+private struct SettingsBackdrop: View {
+    @ObservedObject private var vpn = VPNController.shared
+
+    var body: some View {
+        Backdrop(glow: vpn.phase == .connected ? 1 : 0.6, moving: vpn.phase == .connected)
+            .drawingGroup()
+            .ignoresSafeArea()
     }
 }
 
