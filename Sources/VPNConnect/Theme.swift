@@ -190,30 +190,9 @@ extension VPNPhase {
     }
 }
 
-private struct StillBackdrop: View {
-    let glow: Double
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        Backdrop(glow: glow, moving: false)
-            .drawingGroup()
-            .id(colorScheme)
-            .transition(.opacity)
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: colorScheme)
-            .ignoresSafeArea()
-    }
-}
-
 extension View {
     func themedBackground(glow: Double, moving: Bool = false) -> some View {
         background(Backdrop(glow: glow, moving: moving).ignoresSafeArea())
-    }
-
-    /// For the settings window: the backdrop never moves there, so it is flattened into one bitmap per color scheme
-    /// and re-rendered immediately with a smooth crossfade when switching themes.
-    func stillBackground(glow: Double) -> some View {
-        background(StillBackdrop(glow: glow))
     }
 }
 

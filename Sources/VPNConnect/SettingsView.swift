@@ -282,10 +282,8 @@ private struct UpdateSection: View {
                 if updater.available != nil {
                     Button(L("Perbarui sekarang", "Update now")) { confirmThenUpdate(updater, version: updater.available?.version ?? "") }
                         .disabled({ if case .downloading = updater.state { return true }; return false }())
-                } else {
+                } else if updater.state == .idle || updater.state == .upToDate || isUpdateFailure {
                     Button(L("Cek update", "Check for updates")) { Task { await updater.check() } }
-                        .disabled(updater.state == .checking || updater.state == .installing)
-                        .opacity(updater.state == .installing ? 0 : 1)
                 }
             }
         }
@@ -662,10 +660,15 @@ private struct SettingsCard<Trailing: View, Content: View>: View {
 /// traffic tick; drawingGroup flattens the drifting blobs into one GPU texture so scrolling stays light.
 private struct SettingsBackdrop: View {
     @ObservedObject private var vpn = VPNController.shared
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Backdrop(glow: vpn.phase == .connected ? 1 : 0.6, moving: vpn.phase == .connected)
             .drawingGroup()
+            .id(colorScheme)
+            .transition(.opacity)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: colorScheme)
             .ignoresSafeArea()
     }
 }
