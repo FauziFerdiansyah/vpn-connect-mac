@@ -12,6 +12,11 @@ struct ChangelogEntry {
 /// The app's own release history, embedded so it works offline. Newest first; add an entry at the top on each release.
 enum Changelog {
     static let entries: [ChangelogEntry] = [
+        ChangelogEntry(version: "1.0.17", english: [
+            "Optional Touch ID or password check before the VPN connects, from Settings > Behavior",
+        ], indonesian: [
+            "Opsi verifikasi Touch ID atau password sebelum VPN tersambung, di Pengaturan > Perilaku",
+        ]),
         ChangelogEntry(version: "1.0.16", english: [
             "Settings scrolls smoothly again while the VPN is connected; the ambient drift now runs at a lighter frame rate",
             "The update controls no longer leave a stale button while a download or install is running",

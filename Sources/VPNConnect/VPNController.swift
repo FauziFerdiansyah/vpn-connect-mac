@@ -1,4 +1,5 @@
 import AppKit
+import LocalAuthentication
 import VPNCore
 
 struct LogLine: Identifiable {
@@ -111,7 +112,22 @@ final class VPNController: ObservableObject {
 
     func toggle() {
         if phase == .disconnecting { return }
-        if phase.isActive { disconnect() } else { connect() }
+        if phase.isActive { disconnect() } else { requestConnect() }
+    }
+
+    /// A manual connect can ask for Touch ID or the login password first; automatic starts
+    /// (app launch, supervisor restarts) skip it so reconnects never stall on a prompt.
+    private func requestConnect() {
+        guard settings.lockToConnect else { connect(); return }
+        LAContext().evaluatePolicy(.deviceOwnerAuthentication, localizedReason: L("Konfirmasi untuk menyambungkan VPN Connect", "Confirm to connect VPN Connect")) { ok, _ in
+            Task { @MainActor in
+                if ok {
+                    self.connect()
+                } else {
+                    self.note(L("Sambungan dibatalkan: verifikasi tidak lolos", "Connection cancelled: verification failed"))
+                }
+            }
+        }
     }
 
     func connect() {

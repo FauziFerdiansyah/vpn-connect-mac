@@ -78,6 +78,7 @@ final class SettingsStore: ObservableObject {
     @Published var autoConnect: Bool { didSet { d.set(autoConnect, forKey: "autoConnect") } }
     @Published var autoReconnect: Bool { didSet { d.set(autoReconnect, forKey: "autoReconnect") } }
     @Published var closeCLI: Bool { didSet { d.set(closeCLI, forKey: "closeCLI") } }
+    @Published var lockToConnect: Bool { didSet { d.set(lockToConnect, forKey: "lockToConnect") } }
     @Published var theme: AppTheme { didSet { d.set(theme.rawValue, forKey: "theme"); applyTheme() } }
     @Published var windowOpacity: Double { didSet { d.set(windowOpacity, forKey: "windowOpacity"); applyTheme() } }
     @Published var language: AppLanguage {
@@ -106,6 +107,7 @@ final class SettingsStore: ObservableObject {
         autoConnect = d.bool(forKey: "autoConnect")
         autoReconnect = d.bool(forKey: "autoReconnect")
         closeCLI = d.bool(forKey: "closeCLI")
+        lockToConnect = d.bool(forKey: "lockToConnect")
         theme = AppTheme(rawValue: d.string(forKey: "theme") ?? "") ?? .system
         windowOpacity = min(max(d.double(forKey: "windowOpacity"), 0.3), 1)
         language = currentLanguage

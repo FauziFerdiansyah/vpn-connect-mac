@@ -224,6 +224,10 @@ struct SettingsView: View {
             SettingsRow(L("Sambung ulang otomatis kalau koneksi putus", "Reconnect automatically when the connection drops")) {
                 Toggle("", isOn: $settings.autoReconnect).labelsHidden().toggleStyle(.switch)
             }
+            SettingsDivider()
+            SettingsRow(L("Minta Touch ID atau password sebelum menyambung", "Require Touch ID or your password before connecting")) {
+                Toggle("", isOn: $settings.lockToConnect).labelsHidden().toggleStyle(.switch)
+            }
         }
     }
 
