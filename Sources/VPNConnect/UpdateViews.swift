@@ -198,7 +198,7 @@ struct UpdateCard: View {
         case .ready:
             Button(L("Pasang", "Install")) { updater.install() }.buttonStyle(AccentButtonStyle())
         default:
-            Button(L("Perbarui", "Update")) { Task { await updater.updateNow() } }.buttonStyle(AccentButtonStyle())
+            Button(L("Perbarui", "Update")) { confirmThenUpdate(updater, version: release.version) }.buttonStyle(AccentButtonStyle())
         }
     }
 }
@@ -349,4 +349,16 @@ enum ChangelogWindow {
     }
 
     static func close() { panel?.close() }
+}
+
+/// Asks once before an update starts downloading and installing.
+@MainActor
+func confirmThenUpdate(_ updater: Updater, version: String) {
+    let alert = NSAlert()
+    alert.messageText = L("Perbarui ke versi \(version)?", "Update to version \(version)?")
+    alert.informativeText = L("Versi baru diunduh, diperiksa keamanannya, lalu dipasang. App dibuka ulang sebentar, lalu VPN tersambung lagi.", "The new version is downloaded, verified, then installed. The app restarts briefly, then the VPN reconnects.")
+    alert.alertStyle = .informational
+    alert.addButton(withTitle: L("Perbarui", "Update"))
+    alert.addButton(withTitle: L("Batal", "Cancel"))
+    if alert.runModal() == .alertFirstButtonReturn { Task { await updater.updateNow() } }
 }

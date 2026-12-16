@@ -47,6 +47,7 @@ struct SettingsView: View {
                     Text(L("VPN diputus dan ikon di menu bar hilang. Menutup jendela ini saja tidak memutus VPN.", "The VPN disconnects and the menu bar icon goes away. Closing this window alone keeps the VPN up."))
                 }
             }
+            HelpSection()
             ChangelogSection()
         }
         .formStyle(.grouped)
@@ -204,7 +205,7 @@ private struct UpdateSection: View {
                 Text(updateStatus).foregroundStyle(isUpdateFailure ? Theme.danger : Theme.inkMuted)
                 Spacer()
                 if updater.available != nil {
-                    Button(L("Perbarui sekarang", "Update now")) { Task { await updater.updateNow() } }
+                    Button(L("Perbarui sekarang", "Update now")) { confirmThenUpdate(updater, version: updater.available?.version ?? "") }
                         .disabled({ if case .downloading = updater.state { return true }; return false }())
                 }
                 Button(L("Cek update", "Check for updates")) { Task { await updater.check() } }
@@ -571,6 +572,7 @@ struct BackupProgress: View {
 private struct NetworkSection: View {
     @ObservedObject private var repair = NetworkRepair.shared
     @ObservedObject private var vpn = VPNController.shared
+    @ObservedObject private var relay = EmulatorRelay.shared
 
     var body: some View {
         let active = vpn.phase.isActive
@@ -601,6 +603,26 @@ private struct NetworkSection: View {
                 }
                 .disabled(active || repair.state == .working)
             }
+            Divider().padding(.vertical, 4)
+            Toggle(L("Bagikan VPN ke emulator", "Share the VPN with emulators"), isOn: $relay.enabled)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(L("Emulator atau VM yang jaringannya melewati komputer ini tidak ikut masuk VPN. Nyalakan ini, lalu isi proxy HTTP emulator dengan salah satu alamat di bawah, port \(EmulatorRelay.port). Trafik emulator ikut masuk tunnel. Matikan lagi setelah selesai karena siapa pun di jaringan yang sama bisa memakainya.",
+                       "An emulator or VM whose network bridges past this computer does not go through the VPN. Turn this on, then set the emulator's HTTP proxy to one of the addresses below, port \(EmulatorRelay.port). Its traffic joins the tunnel. Turn it off again afterwards, since anyone on the same network can use it."))
+                    .font(.callout).foregroundStyle(Theme.inkMuted).fixedSize(horizontal: false, vertical: true)
+                if relay.enabled {
+                    ForEach(EmulatorRelay.localAddresses(), id: \.self) { addr in
+                        HStack(spacing: 8) {
+                            Text("http://\(addr):\(EmulatorRelay.port)").font(.callout.monospaced()).foregroundStyle(Theme.ink)
+                            Button { NSPasteboard.general.clearContents(); NSPasteboard.general.setString("\(addr):\(EmulatorRelay.port)", forType: .string) } label: {
+                                Image(systemName: "doc.on.doc")
+                            }.buttonStyle(.borderless).help(L("Salin", "Copy"))
+                        }
+                    }
+                    if let error = relay.error {
+                        Text(error).font(.callout).foregroundStyle(Theme.danger)
+                    }
+                }
+            }
         }
     }
 }
@@ -616,6 +638,28 @@ private struct ChangelogSection: View {
             } label: {
                 Text(L("Versi \(version)", "Version \(version)"))
                 Text(L("Riwayat perubahan tiap versi, dalam aplikasi.", "What changed in each version, inside the app."))
+            }
+        }
+    }
+}
+
+/// Links to the site's help pages at the very bottom of Settings.
+private struct HelpSection: View {
+    private func open(_ page: String) {
+        if let url = URL(string: "https://fauzi.is-a.dev/vpn-connect/" + page) { NSWorkspace.shared.open(url) }
+    }
+
+    var body: some View {
+        Section(header: SectionHeader(title: L("Bantuan", "Help"), icon: "questionmark.circle")) {
+            LabeledContent {
+                HStack(spacing: 8) {
+                    Button("FAQ") { open("faq.html") }
+                    Button(L("Privasi", "Privacy")) { open("privacy.html") }
+                    Button(L("Ketentuan", "Terms")) { open("terms.html") }
+                }
+            } label: {
+                Text(L("FAQ, privasi, dan ketentuan", "FAQ, privacy, and terms"))
+                Text(L("Dibuka di browser. Termasuk jawaban soal emulator dan UDP/TCP.", "Opens in the browser. Includes the emulator and UDP/TCP answers."))
             }
         }
     }
