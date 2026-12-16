@@ -1,5 +1,6 @@
 import AppKit
 import ServiceManagement
+import SwiftUI
 import VPNCore
 
 /// Same choices as the Android app. English is the default; "system" follows the Mac's preferred language.
@@ -50,6 +51,13 @@ enum AppTheme: String, CaseIterable, Identifiable {
         case .system: return nil
         case .light: return NSAppearance(named: .aqua)
         case .dark: return NSAppearance(named: .darkAqua)
+        }
+    }
+    var colorScheme: ColorScheme? {
+        switch self {
+        case .system: return nil
+        case .light: return .light
+        case .dark: return .dark
         }
     }
 }
@@ -173,6 +181,8 @@ final class SettingsStore: ObservableObject {
         for window in NSApp?.windows ?? [] where !window.className.contains("StatusBar") {
             window.appearance = theme.appearance
             window.alphaValue = windowOpacity
+            window.contentView?.needsDisplay = true
+            window.invalidateShadow()
         }
     }
 

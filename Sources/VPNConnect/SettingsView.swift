@@ -8,96 +8,149 @@ struct SettingsView: View {
 
     var body: some View {
         ScrollViewReader { proxy in
-        Form {
-            if !settings.missing.isEmpty { setupSection }
-            Section(header: SectionHeader(title: L("Bahasa", "Language"), icon: "globe")) {
-                Picker(L("Bahasa aplikasi", "App language"), selection: $settings.language) {
-                    ForEach(AppLanguage.allCases) { Text($0.label).tag($0) }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    HStack(spacing: 12) {
+                        Image(nsImage: Theme.snail).resizable().frame(width: 42, height: 42).accessibilityHidden(true)
+                        Text(L("Pengaturan", "Settings"))
+                            .font(.system(size: 24, weight: .bold))
+                            .foregroundStyle(Theme.ink)
+                        Spacer()
+                    }
+                    .padding(.bottom, 2)
+
+                    if !settings.missing.isEmpty { setupSection }
+                    SettingsCard(title: L("Bahasa", "Language"), icon: "globe") {
+                        SettingsRow(L("Bahasa aplikasi", "App language")) {
+                            Picker("", selection: $settings.language) {
+                                ForEach(AppLanguage.allCases) { Text($0.label).tag($0) }
+                            }
+                            .labelsHidden()
+                            .pickerStyle(.menu)
+                            .fixedSize()
+                        }
+                    }
+                    serverSection
+                    accountSection
+                    behaviorSection
+                    BackupSection()
+                    NetworkSection()
+                    SettingsCard(title: L("Tampilan", "Appearance"), icon: "paintpalette.fill") {
+                        SettingsRow(L("Tema", "Theme")) {
+                            Picker("", selection: $settings.theme) {
+                                ForEach(AppTheme.allCases) { Text($0.label).tag($0) }
+                            }
+                            .labelsHidden()
+                            .pickerStyle(.segmented)
+                            .frame(maxWidth: 260)
+                        }
+                        SettingsDivider()
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack(spacing: 10) {
+                                Text(L("Transparansi aplikasi", "App transparency")).foregroundStyle(Theme.ink)
+                                Spacer()
+                                Text("0%").font(.caption).foregroundStyle(Theme.inkMuted)
+                                Slider(value: Binding(get: { 1 - settings.windowOpacity }, set: { settings.windowOpacity = 1 - $0 }), in: 0...0.7)
+                                    .frame(maxWidth: 210)
+                                Text("70%").font(.caption).foregroundStyle(Theme.inkMuted)
+                            }
+                            Text(L("Sekarang \(Int(((1 - settings.windowOpacity) * 100).rounded()))%. Seluruh jendela ini dan panel menu bar ikut tembus pandang, termasuk teks dan tombolnya.",
+                                   "Now \(Int(((1 - settings.windowOpacity) * 100).rounded()))%. This whole window and the menu bar panel turn see-through, text and buttons included."))
+                                .font(.callout).foregroundStyle(Theme.inkMuted).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    UpdateSection()
+                    LogSection().id("log")
+                    SettingsCard(title: L("Tutup app", "Close the app"), icon: "power") {
+                        HStack(alignment: .center, spacing: 12) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(L("Tutup app", "Close the app")).foregroundStyle(Theme.ink)
+                                Text(L("VPN diputus dan ikon di menu bar hilang. Menutup jendela ini saja tidak memutus VPN.", "The VPN disconnects and the menu bar icon goes away. Closing this window alone keeps the VPN up."))
+                                    .font(.callout).foregroundStyle(Theme.inkMuted).fixedSize(horizontal: false, vertical: true)
+                            }
+                            Spacer()
+                            Button { NSApp.terminate(nil) } label: { Label(L("Keluar dari VPN Connect", "Quit VPN Connect"), systemImage: "power") }
+                        }
+                    }
+                    HelpSection()
+                    ChangelogSection()
                 }
-                .pickerStyle(.menu)
+                .padding(22)
+                .frame(maxWidth: 680)
+                .frame(maxWidth: .infinity)
             }
-            serverSection
-            accountSection
-            behaviorSection
-            BackupSection()
-            NetworkSection()
-            Section(header: SectionHeader(title: L("Tampilan", "Appearance"), icon: "paintpalette.fill")) {
-                Picker(L("Tema", "Theme"), selection: $settings.theme) {
-                    ForEach(AppTheme.allCases) { Text($0.label).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                Slider(value: Binding(get: { 1 - settings.windowOpacity }, set: { settings.windowOpacity = 1 - $0 }), in: 0...0.7) {
-                    Text(L("Transparansi aplikasi", "App transparency"))
-                } minimumValueLabel: {
-                    Text("0%")
-                } maximumValueLabel: {
-                    Text("70%")
-                }
-                Text(L("Sekarang \(Int(((1 - settings.windowOpacity) * 100).rounded()))%. Seluruh jendela ini dan panel menu bar ikut tembus pandang, termasuk teks dan tombolnya.",
-                       "Now \(Int(((1 - settings.windowOpacity) * 100).rounded()))%. This whole window and the menu bar panel turn see-through, text and buttons included."))
-                    .font(.callout).foregroundStyle(Theme.inkMuted)
-            }
-            UpdateSection()
-            LogSection().id("log")
-            Section(header: SectionHeader(title: L("Tutup app", "Close the app"), icon: "power")) {
-                LabeledContent {
-                    Button { NSApp.terminate(nil) } label: { Label(L("Keluar dari VPN Connect", "Quit VPN Connect"), systemImage: "power") }
-                } label: {
-                    Text(L("Tutup app", "Close the app"))
-                    Text(L("VPN diputus dan ikon di menu bar hilang. Menutup jendela ini saja tidak memutus VPN.", "The VPN disconnects and the menu bar icon goes away. Closing this window alone keeps the VPN up."))
+            .scrollContentBackground(.hidden)
+            .stillBackground(glow: 0.6)
+            .foregroundStyle(Theme.ink)
+            // Sections that keep their own state do not watch the settings; redraw everything when the language changes.
+            .id(settings.language)
+            .tint(Theme.accentStrong)
+            .preferredColorScheme(settings.theme.colorScheme)
+            .animation(.easeInOut(duration: 0.25), value: settings.theme)
+            .frame(minWidth: 520, minHeight: 480)
+            .onChange(of: settings.logRevealRequests, initial: true) { _, requests in
+                guard requests > 0 else { return }
+                Task {
+                    try? await Task.sleep(for: .milliseconds(150))
+                    withAnimation { proxy.scrollTo("log", anchor: .top) }
                 }
             }
-            HelpSection()
-            ChangelogSection()
-        }
-        .formStyle(.grouped)
-        .scrollContentBackground(.hidden)
-        .stillBackground(glow: 0.6)
-        // Sections that keep their own state do not watch the settings; redraw everything when the language changes.
-        .id(settings.language)
-        .tint(Theme.accentStrong)
-        .frame(minWidth: 520, minHeight: 480)
-        .onChange(of: settings.logRevealRequests, initial: true) { _, requests in
-            guard requests > 0 else { return }
-            Task {
-                try? await Task.sleep(for: .milliseconds(150))
-                withAnimation { proxy.scrollTo("log", anchor: .top) }
-            }
-        }
         }
     }
 
     private var setupSection: some View {
-        Section {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 10) {
-                    Image(nsImage: Theme.snail).resizable().frame(width: 40, height: 40).accessibilityHidden(true)
-                    Text(L("Belum siap tersambung", "Not ready to connect")).font(.title3.weight(.semibold))
-                }
-                Text(L("Masih kurang: \(settings.missing.joined(separator: ", ")).", "Still missing: \(settings.missing.joined(separator: ", "))."))
-                Text(L("Minta berkas profil .ovpn, nama pengguna, kata sandi, dan seed TOTP ke admin VPN, lalu isi di bawah. Kata sandi dan seed TOTP disimpan terenkripsi di Mac ini.", "Ask the VPN admin for the .ovpn profile, username, password, and TOTP seed, then fill them in below. Password and TOTP seed are stored encrypted on this Mac."))
-                    .foregroundStyle(Theme.inkMuted)
-                if !settings.sudoReady, settings.openvpnPath != nil {
-                    Text(L("OpenVPN perlu berjalan sebagai admin. Pasang izinnya sekali; macOS akan meminta kata sandi admin.", "OpenVPN has to run as admin. Install the permission once; macOS asks for the admin password."))
-                        .foregroundStyle(Theme.inkMuted)
-                    Button(L("Pasang izin OpenVPN", "Install OpenVPN permission")) { Task { await settings.installSudoRule() } }
-                        .buttonStyle(AccentButtonStyle())
-                    if let error = settings.sudoError { Text(error).foregroundStyle(Theme.danger) }
-                }
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                Image(nsImage: Theme.snail).resizable().frame(width: 40, height: 40).accessibilityHidden(true)
+                Text(L("Belum siap tersambung", "Not ready to connect")).font(.title3.weight(.semibold))
             }
-            .padding(.vertical, 6)
+            Text(L("Masih kurang: \(settings.missing.joined(separator: ", ")).", "Still missing: \(settings.missing.joined(separator: ", "))."))
+            Text(L("Minta berkas profil .ovpn, nama pengguna, kata sandi, dan seed TOTP ke admin VPN, lalu isi di bawah. Kata sandi dan seed TOTP disimpan terenkripsi di Mac ini.", "Ask the VPN admin for the .ovpn profile, username, password, and TOTP seed, then fill them in below. Password and TOTP seed are stored encrypted on this Mac."))
+                .foregroundStyle(Theme.inkMuted)
+            if !settings.sudoReady, settings.openvpnPath != nil {
+                Text(L("OpenVPN perlu berjalan sebagai admin. Pasang izinnya sekali; macOS akan meminta kata sandi admin.", "OpenVPN has to run as admin. Install the permission once; macOS asks for the admin password."))
+                    .foregroundStyle(Theme.inkMuted)
+                Button(L("Pasang izin OpenVPN", "Install OpenVPN permission")) { Task { await settings.installSudoRule() } }
+                    .buttonStyle(AccentButtonStyle())
+                if let error = settings.sudoError { Text(error).foregroundStyle(Theme.danger) }
+            }
         }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glass(RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     private var serverSection: some View {
-        Section(header: SectionHeader(title: "Server", icon: "server.rack")) {
-            TextField(L("Alamat server", "Server address"), text: $settings.host, prompt: Text(L("vpn.contoh.id", "vpn.example.com")))
-            TextField("Port", text: $settings.port, prompt: Text("1194"))
-            Picker(L("Protokol", "Protocol"), selection: $settings.proto) {
-                Text("TCP").tag("tcp-client")
-                Text("UDP").tag("udp")
+        SettingsCard(title: "Server", icon: "server.rack") {
+            SettingsRow(L("Alamat server", "Server address")) {
+                TextField("", text: $settings.host, prompt: Text(L("vpn.contoh.id", "vpn.example.com")))
+                    .textFieldStyle(.roundedBorder)
+                    .frame(maxWidth: 260)
             }
-            LabeledContent {
+            SettingsDivider()
+            SettingsRow("Port") {
+                TextField("", text: $settings.port, prompt: Text("1194"))
+                    .textFieldStyle(.roundedBorder)
+                    .frame(maxWidth: 140)
+            }
+            SettingsDivider()
+            SettingsRow(L("Protokol", "Protocol")) {
+                Picker("", selection: $settings.proto) {
+                    Text("TCP").tag("tcp-client")
+                    Text("UDP").tag("udp")
+                }
+                .labelsHidden()
+                .pickerStyle(.menu)
+                .fixedSize()
+            }
+            SettingsDivider()
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(L("Profil .ovpn", ".ovpn profile")).foregroundStyle(Theme.ink)
+                    Text(L("Server, port, dan protokol diisi otomatis dari profil.", "Server, port, and protocol are filled in from the profile."))
+                        .font(.callout).foregroundStyle(Theme.inkMuted)
+                }
+                Spacer()
                 pathPicker(path: settings.profilePath, empty: L("Belum dipilih", "Not selected")) { path in
                     settings.profilePath = path
                     // The profile knows its server: fill the address, port, and protocol from its first "remote".
@@ -112,16 +165,14 @@ struct SettingsView: View {
                         }
                     }
                 }
-            } label: {
-                Text(L("Profil .ovpn", ".ovpn profile"))
-                Text(L("Server, port, dan protokol diisi otomatis dari profil.", "Server, port, and protocol are filled in from the profile."))
             }
             if let profileNote {
                 Label(profileNote, systemImage: "checkmark.circle.fill")
                     .font(.callout)
                     .foregroundStyle(Theme.accentStrong)
             }
-            LabeledContent("OpenVPN") {
+            SettingsDivider()
+            SettingsRow("OpenVPN") {
                 if let path = settings.openvpnPath {
                     Text(path).foregroundStyle(Theme.inkMuted).textSelection(.enabled)
                 } else {
@@ -132,11 +183,26 @@ struct SettingsView: View {
     }
 
     private var accountSection: some View {
-        Section(header: SectionHeader(title: L("Akun", "Account"), icon: "person.crop.circle.fill")) {
-            TextField(L("Nama pengguna", "Username"), text: $settings.username, prompt: Text(L("nama pengguna VPN", "VPN username")))
-            SecureField(L("Kata sandi", "Password"), text: $settings.password)
-            SecureField("Seed TOTP", text: $settings.totpSeed, prompt: Text(L("kode base32 dari aplikasi autentikator", "base32 code from your authenticator app")))
-            LabeledContent(L("Kode saat ini", "Current code")) {
+        SettingsCard(title: L("Akun", "Account"), icon: "person.crop.circle.fill") {
+            SettingsRow(L("Nama pengguna", "Username")) {
+                TextField("", text: $settings.username, prompt: Text(L("nama pengguna VPN", "VPN username")))
+                    .textFieldStyle(.roundedBorder)
+                    .frame(maxWidth: 260)
+            }
+            SettingsDivider()
+            SettingsRow(L("Kata sandi", "Password")) {
+                SecureField("", text: $settings.password)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(maxWidth: 260)
+            }
+            SettingsDivider()
+            SettingsRow("Seed TOTP") {
+                SecureField("", text: $settings.totpSeed, prompt: Text(L("kode base32 dari aplikasi autentikator", "base32 code from your authenticator app")))
+                    .textFieldStyle(.roundedBorder)
+                    .frame(maxWidth: 260)
+            }
+            SettingsDivider()
+            SettingsRow(L("Kode saat ini", "Current code")) {
                 TimelineView(.periodic(from: .now, by: 1)) { context in
                     let now = UInt64(context.date.timeIntervalSince1970)
                     if let code = TOTP.code(seed: settings.totpSeed, at: now) {
@@ -151,13 +217,22 @@ struct SettingsView: View {
     }
 
     private var behaviorSection: some View {
-        Section(header: SectionHeader(title: L("Perilaku", "Behavior"), icon: "gearshape.fill")) {
-            Toggle(L("Buka saat login", "Open at login"), isOn: Binding(get: { settings.launchAtLogin }, set: settings.setLaunchAtLogin))
+        SettingsCard(title: L("Perilaku", "Behavior"), icon: "gearshape.fill") {
+            SettingsRow(L("Buka saat login", "Open at login")) {
+                Toggle("", isOn: Binding(get: { settings.launchAtLogin }, set: settings.setLaunchAtLogin))
+                    .labelsHidden().toggleStyle(.switch)
+            }
             if let error = settings.launchAtLoginError {
                 Text(error).font(.callout).foregroundStyle(Theme.danger)
             }
-            Toggle(L("Sambungkan otomatis saat app dibuka", "Connect automatically when the app opens"), isOn: $settings.autoConnect)
-            Toggle(L("Sambung ulang otomatis kalau koneksi putus", "Reconnect automatically when the connection drops"), isOn: $settings.autoReconnect)
+            SettingsDivider()
+            SettingsRow(L("Sambungkan otomatis saat app dibuka", "Connect automatically when the app opens")) {
+                Toggle("", isOn: $settings.autoConnect).labelsHidden().toggleStyle(.switch)
+            }
+            SettingsDivider()
+            SettingsRow(L("Sambung ulang otomatis kalau koneksi putus", "Reconnect automatically when the connection drops")) {
+                Toggle("", isOn: $settings.autoReconnect).labelsHidden().toggleStyle(.switch)
+            }
         }
     }
 
@@ -187,15 +262,24 @@ private struct UpdateSection: View {
     @ObservedObject private var updater = Updater.shared
 
     var body: some View {
-        Section(header: SectionHeader(title: L("Pembaruan", "Updates"), icon: "arrow.down.circle.fill")) {
-            LabeledContent(L("Versi saat ini", "Current version"), value: updater.currentVersion)
-            Toggle(isOn: $updater.autoUpdate) {
-                Text(L("Perbarui otomatis", "Update automatically"))
-                Text(L("Versi baru diunduh di latar belakang dan dipasang saat VPN tidak tersambung. App dibuka ulang sendiri.", "New versions download in the background and install while the VPN is off. The app restarts by itself."))
+        SettingsCard(title: L("Pembaruan", "Updates"), icon: "arrow.down.circle.fill") {
+            SettingsRow(L("Versi saat ini", "Current version")) {
+                Text(updater.currentVersion).foregroundStyle(Theme.inkMuted).monospacedDigit()
+            }
+            SettingsDivider()
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(L("Perbarui otomatis", "Update automatically")).foregroundStyle(Theme.ink)
+                    Text(L("Versi baru diunduh di latar belakang dan dipasang saat VPN tidak tersambung. App dibuka ulang sendiri.", "New versions download in the background and install while the VPN is off. The app restarts by itself."))
+                        .font(.callout).foregroundStyle(Theme.inkMuted).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer()
+                Toggle("", isOn: $updater.autoUpdate).labelsHidden().toggleStyle(.switch)
             }
             if updateBusy {
                 SnailTrack(progress: trackProgress, snail: 26).padding(.vertical, 4)
             }
+            SettingsDivider()
             HStack(spacing: 8) {
                 if updater.downloadDone {
                     Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.accentStrong)
@@ -262,7 +346,20 @@ private struct LogSection: View {
     }
 
     var body: some View {
-        Section {
+        SettingsCard(title: "Log", icon: "doc.text.fill", trailing: {
+            HStack(spacing: 8) {
+                Button(L("Bersihkan", "Clear")) {
+                    query = ""
+                    logs.clear()
+                }
+                .disabled(logs.lines.isEmpty)
+                Button(L("Salin log", "Copy log")) {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(shown.map(\.text).joined(separator: "\n"), forType: .string)
+                }
+                .disabled(logs.lines.isEmpty)
+            }
+        }) {
             if logs.lines.isEmpty {
                 Text(L("Belum ada log. Baris dari OpenVPN muncul di sini setelah kamu menyambungkan VPN.", "No log yet. OpenVPN lines appear here after you connect the VPN.")).foregroundStyle(Theme.inkMuted)
             } else {
@@ -276,6 +373,10 @@ private struct LogSection: View {
                             .accessibilityLabel(L("Hapus pencarian", "Clear search"))
                     }
                 }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(RoundedRectangle(cornerRadius: 8).fill(Theme.glassBottom))
+                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.hairline, lineWidth: 1))
                 ScrollViewReader { proxy in
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 2) {
@@ -294,21 +395,6 @@ private struct LogSection: View {
                     .frame(height: 200)
                     .onChange(of: logs.lines.last?.id) { _, id in if let id, query.isEmpty { proxy.scrollTo(id, anchor: .bottom) } }
                 }
-            }
-        } header: {
-            HStack {
-                SectionHeader(title: "Log", icon: "doc.text.fill")
-                Spacer()
-                Button(L("Bersihkan", "Clear")) {
-                    query = ""
-                    logs.clear()
-                }
-                .disabled(logs.lines.isEmpty)
-                Button(L("Salin log", "Copy log")) {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(shown.map(\.text).joined(separator: "\n"), forType: .string)
-                }
-                .disabled(logs.lines.isEmpty)
             }
         }
     }
@@ -331,10 +417,10 @@ struct BackupSection: View {
     }
 
     var body: some View {
-        Section(header: SectionHeader(title: L("Cadangan", "Backup"), icon: "externaldrive.fill")) {
+        SettingsCard(title: L("Cadangan", "Backup"), icon: "externaldrive.fill") {
             Text(L("Pindahkan server, akun, seed TOTP, dan profil .ovpn ke laptop lain. Berkas .vpnc dienkripsi dengan kata sandi yang kamu buat, dan bisa dibuka VPN Connect di Mac, Windows, maupun Android.",
                    "Move the server, account, TOTP seed, and .ovpn profile to another computer. The .vpnc file is encrypted with a passphrase you choose and opens in VPN Connect on Mac, Windows, and Android."))
-                .font(.callout).foregroundStyle(Theme.inkMuted)
+                .font(.callout).foregroundStyle(Theme.inkMuted).fixedSize(horizontal: false, vertical: true)
             HStack {
                 if let message {
                     Image(systemName: message.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
@@ -519,19 +605,87 @@ private struct PassphraseField: View {
     }
 }
 
-/// Section title with an accent icon next to it.
+/// Section title with a prominent accent icon badge next to it.
 struct SectionHeader: View {
     let title: String
     let icon: String
 
     var body: some View {
-        HStack(spacing: 7) {
-            Image(systemName: icon)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(Theme.accentStrong)
-                .frame(width: 16)
+        HStack(spacing: 9) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(Theme.accent.opacity(0.18))
+                Image(systemName: icon)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Theme.accentStrong)
+            }
+            .frame(width: 26, height: 26)
             Text(title)
+                .font(.system(size: 15.5, weight: .semibold))
+                .foregroundStyle(Theme.ink)
         }
+    }
+}
+
+/// Clearly visible frosted glass card for each Settings section.
+private struct SettingsCard<Trailing: View, Content: View>: View {
+    let title: String
+    let icon: String
+    @ViewBuilder let trailing: () -> Trailing
+    @ViewBuilder let content: () -> Content
+
+    init(title: String, icon: String, @ViewBuilder trailing: @escaping () -> Trailing, @ViewBuilder content: @escaping () -> Content) {
+        self.title = title
+        self.icon = icon
+        self.trailing = trailing
+        self.content = content
+    }
+
+    init(title: String, icon: String, @ViewBuilder content: @escaping () -> Content) where Trailing == EmptyView {
+        self.init(title: title, icon: icon, trailing: { EmptyView() }, content: content)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                SectionHeader(title: title, icon: icon)
+                Spacer()
+                trailing()
+            }
+            .padding(.horizontal, 4)
+
+            VStack(alignment: .leading, spacing: 12) {
+                content()
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .glass(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .shadow(color: Color.black.opacity(0.08), radius: 10, y: 4)
+        }
+    }
+}
+
+private struct SettingsRow<Control: View>: View {
+    let label: String
+    @ViewBuilder let control: () -> Control
+
+    init(_ label: String, @ViewBuilder control: @escaping () -> Control) {
+        self.label = label
+        self.control = control
+    }
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 12) {
+            Text(label).foregroundStyle(Theme.ink)
+            Spacer()
+            control()
+        }
+    }
+}
+
+private struct SettingsDivider: View {
+    var body: some View {
+        Rectangle().fill(Theme.hairline).frame(height: 1)
     }
 }
 
@@ -576,7 +730,7 @@ private struct NetworkSection: View {
 
     var body: some View {
         let active = vpn.phase.isActive
-        Section(header: SectionHeader(title: L("Jaringan", "Network"), icon: "wifi")) {
+        SettingsCard(title: L("Jaringan", "Network"), icon: "wifi") {
             VStack(alignment: .leading, spacing: 6) {
                 Text(L("Internet tidak jalan setelah VPN diputus?", "No internet after disconnecting the VPN?")).font(.body.weight(.medium))
                 Text(L("Tombol ini membersihkan sisa sesi VPN: menghentikan OpenVPN yang masih tertinggal, menghapus rute VPN, memperbarui alamat Wi-Fi atau Ethernet (hanya yang memakai DHCP), dan membersihkan cache DNS. macOS akan meminta password admin Mac. Pengaturan VPN kamu tidak diubah.",
@@ -603,8 +757,10 @@ private struct NetworkSection: View {
                 }
                 .disabled(active || repair.state == .working)
             }
-            Divider().padding(.vertical, 4)
-            Toggle(L("Bagikan VPN ke emulator", "Share the VPN with emulators"), isOn: $relay.enabled)
+            SettingsDivider()
+            SettingsRow(L("Bagikan VPN ke emulator", "Share the VPN with emulators")) {
+                Toggle("", isOn: $relay.enabled).labelsHidden().toggleStyle(.switch)
+            }
             VStack(alignment: .leading, spacing: 6) {
                 Text(L("Emulator atau VM yang jaringannya melewati komputer ini tidak ikut masuk VPN. Nyalakan ini, lalu isi proxy HTTP emulator dengan salah satu alamat di bawah, port \(EmulatorRelay.port). Trafik emulator ikut masuk tunnel. Matikan lagi setelah selesai karena siapa pun di jaringan yang sama bisa memakainya.",
                        "An emulator or VM whose network bridges past this computer does not go through the VPN. Turn this on, then set the emulator's HTTP proxy to one of the addresses below, port \(EmulatorRelay.port). Its traffic joins the tunnel. Turn it off again afterwards, since anyone on the same network can use it."))
@@ -632,12 +788,15 @@ private struct ChangelogSection: View {
     private var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "" }
 
     var body: some View {
-        Section(header: SectionHeader(title: L("Catatan perubahan", "Changelog"), icon: "doc.text.fill")) {
-            LabeledContent {
+        SettingsCard(title: L("Catatan perubahan", "Changelog"), icon: "doc.text.fill") {
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(L("Versi \(version)", "Version \(version)")).foregroundStyle(Theme.ink)
+                    Text(L("Riwayat perubahan tiap versi, dalam aplikasi.", "What changed in each version, inside the app."))
+                        .font(.callout).foregroundStyle(Theme.inkMuted)
+                }
+                Spacer()
                 Button { ChangelogWindow.show() } label: { Label(L("Lihat yang berubah", "View what changed"), systemImage: "sparkles") }
-            } label: {
-                Text(L("Versi \(version)", "Version \(version)"))
-                Text(L("Riwayat perubahan tiap versi, dalam aplikasi.", "What changed in each version, inside the app."))
             }
         }
     }
@@ -650,16 +809,19 @@ private struct HelpSection: View {
     }
 
     var body: some View {
-        Section(header: SectionHeader(title: L("Bantuan", "Help"), icon: "questionmark.circle")) {
-            LabeledContent {
+        SettingsCard(title: L("Bantuan", "Help"), icon: "questionmark.circle") {
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(L("FAQ, privasi, dan ketentuan", "FAQ, privacy, and terms")).foregroundStyle(Theme.ink)
+                    Text(L("Dibuka di browser. Termasuk jawaban soal emulator dan UDP/TCP.", "Opens in the browser. Includes the emulator and UDP/TCP answers."))
+                        .font(.callout).foregroundStyle(Theme.inkMuted).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer()
                 HStack(spacing: 8) {
                     Button("FAQ") { open("faq.html") }
                     Button(L("Privasi", "Privacy")) { open("privacy.html") }
                     Button(L("Ketentuan", "Terms")) { open("terms.html") }
                 }
-            } label: {
-                Text(L("FAQ, privasi, dan ketentuan", "FAQ, privacy, and terms"))
-                Text(L("Dibuka di browser. Termasuk jawaban soal emulator dan UDP/TCP.", "Opens in the browser. Includes the emulator and UDP/TCP answers."))
             }
         }
     }

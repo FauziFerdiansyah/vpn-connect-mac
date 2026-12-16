@@ -287,6 +287,8 @@ struct PopoverView: View {
         .animation(.easeInOut(duration: 0.35), value: updater.state == .installing)
         .animation(.spring(response: 0.45, dampingFraction: 0.85), value: updater.available)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: vpn.phase)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: settings.theme)
+        .preferredColorScheme(settings.theme.colorScheme)
         .onExitCommand { NSApp.keyWindow?.close() }
     }
 

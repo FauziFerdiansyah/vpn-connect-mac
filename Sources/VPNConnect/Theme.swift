@@ -27,13 +27,16 @@ enum Theme {
     static let knob = token(\.knob)
     static let danger = token(\.danger)
 
-    // Translucent layers, same values as the Android app (ARGB).
-    static let hairline = argb(0x242A_1602, 0x24FF_F4E3)
-    static let glassTop = argb(0xA6FF_FFFF, 0x24FF_FFFF)
-    static let glassBottom = argb(0x59FF_FFFF, 0x0DFF_FFFF)
-    static let edgeHigh = argb(0xF2FF_FFFF, 0x52FF_FFFF)
-    static let edgeLow = argb(0x40FF_FFFF, 0x0FFF_FFFF)
+    // Translucent layers, shared across Mac, Windows, and Android (ARGB).
+    static let hairline = argb(0x282A_1602, 0x2AFF_F4E3)
+    static let glassTop = argb(0xD9FF_FFFF, 0x32FF_FFFF)
+    static let glassBottom = argb(0xA6FF_FFFF, 0x16FF_FFFF)
+    static let edgeHigh = argb(0xFFFF_FFFF, 0x66FF_E8C8)
+    static let edgeLow = argb(0x66C9_7A2B, 0x24FF_E8C8)
     static let blobs = [argb(0xB3FF_8A1F, 0x73FF_7A00), argb(0xCCFF_D23F, 0x40FF_B300), argb(0x80FF_B36B, 0x59C2_410C)]
+    static let lightBlobs = [Color(nsColor: ns(0xB3FF_8A1F)), Color(nsColor: ns(0xCCFF_D23F)), Color(nsColor: ns(0x80FF_B36B))]
+    static let darkBlobs = [Color(nsColor: ns(0x73FF_7A00)), Color(nsColor: ns(0x40FF_B300)), Color(nsColor: ns(0x59C2_410C))]
+    static func solid(_ rgb: UInt32) -> Color { Color(nsColor: ns(0xFF00_0000 | rgb)) }
     static let accentGradient = LinearGradient(colors: [accent, accentEnd], startPoint: .leading, endPoint: .trailing)
 
     static let controlRadius: CGFloat = 12
@@ -99,6 +102,7 @@ private final class DriftClock {
 struct Backdrop: View {
     var glow: Double
     var moving = false
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var clock = DriftClock()
     @State private var coasting = false
@@ -107,8 +111,11 @@ struct Backdrop: View {
 
     var body: some View {
         let drift = moving && !reduceMotion
+        let dark = colorScheme == .dark
+        let tokens = dark ? ThemeTokens.dark : ThemeTokens.light
+        let blobColors = dark ? Theme.darkBlobs : Theme.lightBlobs
         ZStack {
-            LinearGradient(colors: [Theme.backgroundTop, Theme.backgroundBottom], startPoint: .top, endPoint: .bottom)
+            LinearGradient(colors: [Theme.solid(tokens.background), Theme.solid(tokens.surface)], startPoint: .top, endPoint: .bottom)
             TimelineView(.animation(paused: !(drift || coasting))) { context in
                 Canvas { ctx, size in
                     let t = clock.advance(to: context.date, moving: drift)
@@ -122,15 +129,17 @@ struct Backdrop: View {
                                              y: size.height * (home.y + 0.20 * wander(i * 5 + 2, 0.31 + 0.05 * k)))
                         let radius = size.width * (0.80 + 0.14 * wander(i * 5 + 4, 0.27))
                         let circle = Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
-                        ctx.fill(circle, with: .radialGradient(Gradient(colors: [Theme.blobs[i % Theme.blobs.count], .clear]),
+                        ctx.fill(circle, with: .radialGradient(Gradient(colors: [blobColors[i % blobColors.count], .clear]),
                                                                center: center, startRadius: 0, endRadius: radius))
                     }
                 }
             }
+            .id(dark)
             .opacity(glow)
         }
         .clipped()
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.7), value: glow)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.28), value: dark)
         .onChange(of: drift) { _, isMoving in
             guard !isMoving else { return }
             coasting = true
@@ -180,15 +189,30 @@ extension VPNPhase {
     }
 }
 
+private struct StillBackdrop: View {
+    let glow: Double
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Backdrop(glow: glow, moving: false)
+            .drawingGroup()
+            .id(colorScheme)
+            .transition(.opacity)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: colorScheme)
+            .ignoresSafeArea()
+    }
+}
+
 extension View {
     func themedBackground(glow: Double, moving: Bool = false) -> some View {
         background(Backdrop(glow: glow, moving: moving).ignoresSafeArea())
     }
 
-    /// For the settings window: the backdrop never moves there, so it is flattened into one bitmap and scrolling
-    /// only composites the form over it.
+    /// For the settings window: the backdrop never moves there, so it is flattened into one bitmap per color scheme
+    /// and re-rendered immediately with a smooth crossfade when switching themes.
     func stillBackground(glow: Double) -> some View {
-        background(Backdrop(glow: glow, moving: false).drawingGroup().ignoresSafeArea())
+        background(StillBackdrop(glow: glow))
     }
 }
 
