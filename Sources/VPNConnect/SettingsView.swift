@@ -4,6 +4,7 @@ import VPNCore
 
 struct SettingsView: View {
     @ObservedObject private var settings = SettingsStore.shared
+    @ObservedObject private var vpn = VPNController.shared
     @State private var profileNote: String?
 
     var body: some View {
@@ -22,12 +23,7 @@ struct SettingsView: View {
                     if !settings.missing.isEmpty { setupSection }
                     SettingsCard(title: L("Bahasa", "Language"), icon: "globe") {
                         SettingsRow(L("Bahasa aplikasi", "App language")) {
-                            Picker("", selection: $settings.language) {
-                                ForEach(AppLanguage.allCases) { Text($0.label).tag($0) }
-                            }
-                            .labelsHidden()
-                            .pickerStyle(.menu)
-                            .fixedSize()
+                            GlassPicker(options: Array(AppLanguage.allCases), selection: $settings.language) { $0.label }
                         }
                     }
                     serverSection
@@ -80,7 +76,7 @@ struct SettingsView: View {
                 .frame(maxWidth: .infinity)
             }
             .scrollContentBackground(.hidden)
-            .stillBackground(glow: 0.6)
+            .themedBackground(glow: vpn.phase == .connected ? 1 : 0.6, moving: vpn.phase == .connected)
             .foregroundStyle(Theme.ink)
             // Sections that keep their own state do not watch the settings; redraw everything when the language changes.
             .id(settings.language)
@@ -135,13 +131,9 @@ struct SettingsView: View {
             }
             SettingsDivider()
             SettingsRow(L("Protokol", "Protocol")) {
-                Picker("", selection: $settings.proto) {
-                    Text("TCP").tag("tcp-client")
-                    Text("UDP").tag("udp")
+                GlassPicker(options: ["tcp-client", "udp"], selection: $settings.proto) {
+                    $0 == "udp" ? "UDP" : "TCP"
                 }
-                .labelsHidden()
-                .pickerStyle(.menu)
-                .fixedSize()
             }
             SettingsDivider()
             HStack(alignment: .center, spacing: 12) {
@@ -291,9 +283,10 @@ private struct UpdateSection: View {
                 if updater.available != nil {
                     Button(L("Perbarui sekarang", "Update now")) { confirmThenUpdate(updater, version: updater.available?.version ?? "") }
                         .disabled({ if case .downloading = updater.state { return true }; return false }())
+                } else {
+                    Button(L("Cek update", "Check for updates")) { Task { await updater.check() } }
+                        .disabled(updater.state == .checking || updater.state == .installing)
                 }
-                Button(L("Cek update", "Check for updates")) { Task { await updater.check() } }
-                    .disabled(updater.state == .checking || updater.state == .installing)
             }
         }
     }
@@ -662,6 +655,34 @@ private struct SettingsCard<Trailing: View, Content: View>: View {
             .glass(RoundedRectangle(cornerRadius: 16, style: .continuous))
             .shadow(color: Color.black.opacity(0.08), radius: 10, y: 4)
         }
+    }
+}
+
+/// A themed drop-down so option text stays readable in both light and dark mode.
+private struct GlassPicker<Option: Hashable>: View {
+    let options: [Option]
+    @Binding var selection: Option
+    let label: (Option) -> String
+
+    var body: some View {
+        Menu {
+            ForEach(options, id: \.self) { option in
+                Button(label(option)) { selection = option }
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Text(label(selection)).foregroundStyle(Theme.ink)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(Theme.accentStrong)
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 28)
+            .glass(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
     }
 }
 
