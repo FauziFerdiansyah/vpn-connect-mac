@@ -165,7 +165,16 @@ struct SettingsView: View {
             SettingsDivider()
             SettingsRow("OpenVPN") {
                 if let path = settings.openvpnPath {
-                    Text(path).foregroundStyle(Theme.inkMuted).textSelection(.enabled)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(path).foregroundStyle(Theme.inkMuted).textSelection(.enabled)
+                        if !settings.openvpnSupportsDNS {
+                            Text(L("Versi ini belum bisa memasang DNS VPN, jadi situs khusus VPN tidak terbuka. Perbarui dengan: brew upgrade openvpn",
+                                   "This version cannot apply the VPN DNS, so VPN-only sites will not open. Update with: brew upgrade openvpn"))
+                                .font(.callout)
+                                .foregroundStyle(Theme.danger)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
                 } else {
                     Text(L("Tidak ditemukan. Pasang dengan: brew install openvpn", "Not found. Install with: brew install openvpn")).foregroundStyle(Theme.danger)
                 }

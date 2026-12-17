@@ -204,7 +204,11 @@ final class VPNController: ObservableObject {
             return
         }
 
-        let dnsHook = openVPNSupportsDNSUpdown(versionOutput: await runTool(bin, ["--version"], timeout: 5).output) ? dnsHookLink() : nil
+        await settings.checkOpenVPNVersion()
+        let dnsHook = settings.openvpnSupportsDNS ? dnsHookLink() : nil
+        if !settings.openvpnSupportsDNS {
+            note(L("OpenVPN di bawah 2.7 tidak bisa memasang DNS VPN. Perbarui dengan: brew upgrade openvpn", "OpenVPN older than 2.7 cannot apply the VPN DNS. Update with: brew upgrade openvpn"))
+        }
         guard gen == generation, wantsUp else { return }
 
         let p = Process()

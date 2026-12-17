@@ -49,7 +49,7 @@ Honest note: the sudoers rule installed by the "Install OpenVPN permission" butt
 
 ## How to use
 
-1. Install OpenVPN: `brew install openvpn`
+1. Install [Homebrew](https://brew.sh) if you do not have it, then OpenVPN: `brew install openvpn`. The DMG does not include OpenVPN. Already installed? Make sure it is 2.7 or later (`openvpn --version`, update with `brew upgrade openvpn`); older versions connect but cannot apply the VPN DNS, so VPN-only sites will not open.
 2. Download the DMG from [Releases](../../releases/latest), open it, and drag **VPN Connect** to **Applications**.
 3. The app is not notarized by Apple. On first launch, open **System Settings > Privacy & Security** and click **Open Anyway**.
 4. Fill in Settings:
@@ -62,7 +62,7 @@ Honest note: the sudoers rule installed by the "Install OpenVPN permission" butt
 ## Requirements
 
 - macOS 14 Sonoma or later
-- OpenVPN from Homebrew
+- OpenVPN 2.7 or later from Homebrew (`brew install openvpn`), installed separately
 - An OpenVPN server that uses password + TOTP through static challenge (SCRV1)
 
 ## Build from source

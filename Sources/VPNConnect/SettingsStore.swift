@@ -94,6 +94,8 @@ final class SettingsStore: ObservableObject {
     /// Whether `sudo -n` may start openvpn. Assumed true until the first check so the setup card does not flash.
     @Published var sudoReady = true
     @Published var sudoError: String?
+    /// Whether the installed openvpn can apply the VPN's DNS (2.7+). Assumed true until checked.
+    @Published var openvpnSupportsDNS = true
 
     private init() {
         d.register(defaults: ["proto": "tcp-client", "autoReconnect": true, "closeCLI": true, "windowOpacity": 1.0, "cliScriptPath": Self.defaultCLIScript])
@@ -186,6 +188,11 @@ final class SettingsStore: ObservableObject {
             window.contentView?.needsDisplay = true
             window.invalidateShadow()
         }
+    }
+
+    func checkOpenVPNVersion() async {
+        guard let bin = openvpnPath else { return }
+        openvpnSupportsDNS = openVPNSupportsDNSUpdown(versionOutput: await runTool(bin, ["--version"], timeout: 5).output)
     }
 
     func checkSudo() async {

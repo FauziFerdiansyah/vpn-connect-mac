@@ -59,6 +59,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         Task {
             await SettingsStore.shared.checkSudo()
+            await SettingsStore.shared.checkOpenVPNVersion()
             await VPNController.shared.launch()
         }
         Updater.shared.start()
