@@ -69,8 +69,10 @@ public func backoffDelay(failures: Int) -> Int {
     reconnectBackoffSeconds[min(max(failures, 0), reconnectBackoffSeconds.count - 1)]
 }
 
-public func openVPNArguments(profile: String, socket: String, user: String, host: String, port: String, proto: String, tag: String) -> [String] {
-    [
+/// `dnsScript` replaces OpenVPN's default DNS hook. OpenVPN runs it as a single word, so the path must not contain spaces.
+public func openVPNArguments(profile: String, socket: String, user: String, host: String, port: String, proto: String, tag: String, dnsScript: String? = nil) -> [String] {
+    let dns = dnsScript.map { ["--script-security", "2", "--dns-updown", $0] } ?? []
+    return [
         // Relative paths inside the profile (ca ca.crt, tls-auth ta.key) resolve against the profile's folder.
         "--cd", (profile as NSString).deletingLastPathComponent,
         "--config", profile,
@@ -88,7 +90,14 @@ public func openVPNArguments(profile: String, socket: String, user: String, host
         "--persist-tun",
         "--setenv", tag, "1",
         "--verb", "3",
-    ]
+    ] + dns
+}
+
+/// `--dns-updown` arrived in OpenVPN 2.7; older builds refuse to start when they are given it.
+public func openVPNSupportsDNSUpdown(versionOutput: String) -> Bool {
+    let words = versionOutput.split(whereSeparator: \.isWhitespace)
+    guard let i = words.firstIndex(of: "OpenVPN"), i + 1 < words.count else { return false }
+    return !isNewerVersion("2.7", than: String(words[i + 1]))
 }
 
 public func locateOpenVPN(override: String = "") -> String? {

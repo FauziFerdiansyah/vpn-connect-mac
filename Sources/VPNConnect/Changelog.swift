@@ -12,6 +12,13 @@ struct ChangelogEntry {
 /// The app's own release history, embedded so it works offline. Newest first; add an entry at the top on each release.
 enum Changelog {
     static let entries: [ChangelogEntry] = [
+        ChangelogEntry(version: "1.0.18", english: [
+            "Fixed VPN-only sites not opening while connected after switching between Wi-Fi and Ethernet: the VPN DNS now follows the network macOS is using",
+            "Disconnecting puts back the original DNS on the exact network it was taken from, so Wi-Fi no longer keeps the VPN DNS afterwards",
+        ], indonesian: [
+            "Situs khusus VPN kini tetap terbuka setelah pindah antara Wi-Fi dan Ethernet: DNS VPN ikut jaringan yang sedang dipakai macOS",
+            "Saat VPN diputus, DNS asli dikembalikan tepat ke jaringan asalnya, jadi Wi-Fi tidak lagi tertinggal memakai DNS VPN",
+        ]),
         ChangelogEntry(version: "1.0.17", english: [
             "Optional Touch ID or password check before the VPN connects, from Settings > Behavior",
         ], indonesian: [

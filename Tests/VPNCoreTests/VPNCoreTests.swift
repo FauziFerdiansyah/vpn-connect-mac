@@ -116,6 +116,21 @@ final class VPNCoreTests: XCTestCase {
         XCTAssertFalse(args.contains("--auth-user-pass"), "credentials go over the management socket, never a file")
     }
 
+    func testDNSHookNeedsOpenVPN27() {
+        XCTAssertTrue(openVPNSupportsDNSUpdown(versionOutput: "OpenVPN 2.7.8 aarch64-apple-darwin27.0.0 [SSL (OpenSSL)]\nlibrary versions: OpenSSL 4.1.0"))
+        XCTAssertTrue(openVPNSupportsDNSUpdown(versionOutput: "OpenVPN 2.8.0 x86_64-apple-darwin"))
+        XCTAssertFalse(openVPNSupportsDNSUpdown(versionOutput: "OpenVPN 2.6.14 aarch64-apple-darwin24.0.0"))
+        XCTAssertFalse(openVPNSupportsDNSUpdown(versionOutput: "sudo: a password is required"))
+    }
+
+    func testOpenVPNArgumentsPassTheDNSHook() {
+        let plain = openVPNArguments(profile: "/p/c.ovpn", socket: "/s/m.sock", user: "u", host: "h", port: "1", proto: "udp", tag: "t")
+        XCTAssertFalse(plain.contains("--dns-updown"), "without a bundled hook OpenVPN keeps its default")
+        let args = openVPNArguments(profile: "/p/c.ovpn", socket: "/s/m.sock", user: "u", host: "h", port: "1", proto: "udp", tag: "t",
+                                    dnsScript: "/var/folders/xy/T/vpnconnect-dns-updown.sh")
+        XCTAssertEqual(Array(args.suffix(4)), ["--script-security", "2", "--dns-updown", "/var/folders/xy/T/vpnconnect-dns-updown.sh"])
+    }
+
     func testVersionComparison() {
         XCTAssertTrue(isNewerVersion("1.0.2", than: "1.0.1"))
         XCTAssertTrue(isNewerVersion("v1.0.10", than: "1.0.9"))

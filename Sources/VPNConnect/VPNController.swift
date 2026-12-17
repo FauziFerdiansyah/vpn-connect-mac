@@ -204,11 +204,15 @@ final class VPNController: ObservableObject {
             return
         }
 
+        let dnsHook = openVPNSupportsDNSUpdown(versionOutput: await runTool(bin, ["--version"], timeout: 5).output) ? dnsHookLink() : nil
+        guard gen == generation, wantsUp else { return }
+
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/sudo")
         p.arguments = ["-n", bin] + openVPNArguments(
             profile: settings.profilePath, socket: socketPath, user: NSUserName(),
-            host: settings.host.trimmingCharacters(in: .whitespaces), port: settings.port, proto: settings.proto, tag: Self.instanceTag)
+            host: settings.host.trimmingCharacters(in: .whitespaces), port: settings.port, proto: settings.proto, tag: Self.instanceTag,
+            dnsScript: dnsHook)
         let pipe = Pipe()
         p.standardOutput = pipe
         p.standardError = pipe
@@ -247,6 +251,16 @@ final class VPNController: ObservableObject {
             self.lastFatal = self.lastFatal ?? L("Sambungan ke soket manajemen OpenVPN terputus.", "Lost the connection to the OpenVPN management socket.")
         }
         client.connect(path: socketPath, deadline: Date().addingTimeInterval(10))
+    }
+
+    /// OpenVPN rejects a DNS hook path with spaces, and the app bundle path always has one, so the bundled
+    /// hook is reached through a link in the user's private temporary folder. Nil keeps OpenVPN's own hook.
+    private func dnsHookLink() -> String? {
+        guard let script = Bundle.main.path(forResource: "dns-updown", ofType: "sh") else { return nil }
+        let link = NSTemporaryDirectory() + "vpnconnect-dns-updown.sh"
+        guard !link.contains(" ") else { return nil }
+        try? FileManager.default.removeItem(atPath: link)
+        return (try? FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: script)) != nil ? link : nil
     }
 
     private func handle(_ line: String, _ gen: Int) {

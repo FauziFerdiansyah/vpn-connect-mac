@@ -17,6 +17,7 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/VPNConnect"
 cp "$ICON" Resources/snail.png Resources/snail-turbo-strip.png Resources/menubar/*.png "$APP/Contents/Resources/"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
+install -m 755 Resources/dns-updown.sh "$APP/Contents/Resources/"
 
 # Releases are signed with the project's own "VPN Connect Release" certificate (no Apple ID, no email in the
 # signature). A stable identity keeps Keychain access from prompting after every update, and the in-app updater
