@@ -1,3 +1,4 @@
+import Combine
 import AppKit
 import ServiceManagement
 import SwiftUI
@@ -68,12 +69,7 @@ final class SettingsStore: ObservableObject {
     static let defaultCLIScript = NSHomeDirectory() + "/Documents/oprek/vpn-connect/auto-connect-vpn.sh"
     private let d = UserDefaults.standard
 
-    @Published var host: String { didSet { d.set(host, forKey: "host") } }
-    @Published var port: String { didSet { d.set(port, forKey: "port") } }
-    @Published var proto: String { didSet { d.set(proto, forKey: "proto") } }
-    @Published var profilePath: String { didSet { d.set(profilePath, forKey: "profilePath") } }
     @Published var openvpnOverride: String { didSet { d.set(openvpnOverride, forKey: "openvpnOverride") } }
-    @Published var username: String { didSet { d.set(username, forKey: "username") } }
     @Published var cliScriptPath: String { didSet { d.set(cliScriptPath, forKey: "cliScriptPath") } }
     @Published var autoConnect: Bool { didSet { d.set(autoConnect, forKey: "autoConnect") } }
     @Published var autoReconnect: Bool { didSet { d.set(autoReconnect, forKey: "autoReconnect") } }
@@ -85,8 +81,6 @@ final class SettingsStore: ObservableObject {
         willSet { currentLanguage = newValue }
         didSet { d.set(language.rawValue, forKey: "language") }
     }
-    @Published var password: String { didSet { Secrets.set(password, "password") } }
-    @Published var totpSeed: String { didSet { Secrets.set(totpSeed, "totp-seed") } }
     @Published var launchAtLogin: Bool
     /// Bumped by the menu bar panel's log button so the settings window scrolls to the log.
     @Published var logRevealRequests = 0
@@ -98,13 +92,8 @@ final class SettingsStore: ObservableObject {
     @Published var openvpnSupportsDNS = true
 
     private init() {
-        d.register(defaults: ["proto": "tcp-client", "autoReconnect": true, "closeCLI": true, "windowOpacity": 1.0, "cliScriptPath": Self.defaultCLIScript])
-        host = d.string(forKey: "host") ?? ""
-        port = d.string(forKey: "port") ?? ""
-        proto = d.string(forKey: "proto") ?? "tcp-client"
-        profilePath = d.string(forKey: "profilePath") ?? ""
+        d.register(defaults: ["autoReconnect": true, "closeCLI": true, "windowOpacity": 1.0, "cliScriptPath": Self.defaultCLIScript])
         openvpnOverride = d.string(forKey: "openvpnOverride") ?? ""
-        username = d.string(forKey: "username") ?? ""
         cliScriptPath = d.string(forKey: "cliScriptPath") ?? Self.defaultCLIScript
         autoConnect = d.bool(forKey: "autoConnect")
         autoReconnect = d.bool(forKey: "autoReconnect")
@@ -113,10 +102,23 @@ final class SettingsStore: ObservableObject {
         theme = AppTheme(rawValue: d.string(forKey: "theme") ?? "") ?? .system
         windowOpacity = min(max(d.double(forKey: "windowOpacity"), 0.3), 1)
         language = currentLanguage
-        password = Secrets.get("password")
-        totpSeed = Secrets.get("totp-seed")
         launchAtLogin = SMAppService.mainApp.status == .enabled
+        // Edits and profile switches both flow through the same publisher so every view redraws.
+        profiles.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &cancellables)
     }
+
+    // MARK: Active profile
+    // These all read and write the active profile in ProfileStore; the names stay so the rest of the app is unchanged.
+    let profiles = ProfileStore.shared
+    private var cancellables = Set<AnyCancellable>()
+
+    var host: String { get { profiles.active.host } set { profiles.update { $0.host = newValue } } }
+    var port: String { get { profiles.active.port } set { profiles.update { $0.port = newValue } } }
+    var proto: String { get { profiles.active.proto } set { profiles.update { $0.proto = newValue } } }
+    var profilePath: String { get { profiles.active.profilePath } set { profiles.update { $0.profilePath = newValue } } }
+    var username: String { get { profiles.active.username } set { profiles.update { $0.username = newValue } } }
+    var password: String { get { profiles.secret("password") } set { profiles.setSecret("password", newValue) } }
+    var totpSeed: String { get { profiles.secret("totp-seed") } set { profiles.setSecret("totp-seed", newValue) } }
 
     var openvpnPath: String? { locateOpenVPN(override: openvpnOverride) }
 

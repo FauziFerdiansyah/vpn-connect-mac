@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import VPNCore
 
-enum Theme {
+@MainActor enum Theme {
     private static func ns(_ argb: UInt32) -> NSColor {
         NSColor(srgbRed: CGFloat(argb >> 16 & 0xFF) / 255, green: CGFloat(argb >> 8 & 0xFF) / 255, blue: CGFloat(argb & 0xFF) / 255,
                 alpha: CGFloat(argb >> 24) / 255)
@@ -11,33 +11,48 @@ enum Theme {
         let l = ns(light), d = ns(dark)
         return Color(nsColor: NSColor(name: nil) { $0.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? d : l })
     }
-    private static func token(_ path: KeyPath<ThemeTokens, UInt32>) -> Color {
-        argb(0xFF00_0000 | ThemeTokens.light[keyPath: path], 0xFF00_0000 | ThemeTokens.dark[keyPath: path])
+    private struct Palette {
+        let colors: [KeyPath<ThemeTokens, UInt32>: Color]
+        let lightBlobs: [Color]
+        let darkBlobs: [Color]
+        let downloadTrace: Color
     }
-
-    static let backgroundTop = token(\.background)
-    static let backgroundBottom = token(\.surface)
-    static let ink = token(\.ink)
-    static let inkMuted = token(\.inkMuted)
-    static let accent = token(\.accent)
-    static let accentEnd = token(\.accentEnd)
-    static let accentStrong = token(\.accentStrong)
-    static let onAccent = token(\.onAccent)
-    static let trackOff = token(\.trackOff)
-    static let knob = token(\.knob)
-    static let danger = token(\.danger)
+    private static let palettes = Dictionary(uniqueKeysWithValues: AccentID.allCases.map { id in
+        let light = ThemeTokens.tokens(id, dark: false), dark = ThemeTokens.tokens(id, dark: true)
+        let keys: [KeyPath<ThemeTokens, UInt32>] = [\.background, \.surface, \.ink, \.inkMuted, \.accent,
+            \.accentEnd, \.accentStrong, \.onAccent, \.trackOff, \.knob, \.danger]
+        let colors = Dictionary(uniqueKeysWithValues: keys.map { ($0, argb(0xff000000 | light[keyPath: $0], 0xff000000 | dark[keyPath: $0])) })
+        return (id, Palette(colors: colors, lightBlobs: light.blobs.map { Color(nsColor: ns($0)) },
+                            darkBlobs: dark.blobs.map { Color(nsColor: ns($0)) },
+                            downloadTrace: argb(0xff000000 | id.downloadTrace(dark: false), 0xff000000 | id.downloadTrace(dark: true))))
+    })
+    // Read the observable selection during body evaluation, not inside AppKit's color resolver.
+    private static var palette: Palette { palettes[ProfileStore.shared.appearance.accent]! }
+    private static func token(_ path: KeyPath<ThemeTokens, UInt32>) -> Color { palette.colors[path]! }
+    static var backgroundTop: Color { token(\.background) }
+    static var backgroundBottom: Color { token(\.surface) }
+    static var ink: Color { token(\.ink) }
+    static var inkMuted: Color { token(\.inkMuted) }
+    static var accent: Color { token(\.accent) }
+    static var accentEnd: Color { token(\.accentEnd) }
+    static var accentStrong: Color { token(\.accentStrong) }
+    static var onAccent: Color { token(\.onAccent) }
+    static var trackOff: Color { token(\.trackOff) }
+    static var knob: Color { token(\.knob) }
+    static var danger: Color { token(\.danger) }
+    static let uploadTrace = argb(0xFF60_6060, 0xFFAC_ACAC)
+    static var downloadTrace: Color { palette.downloadTrace }
 
     // Translucent layers, shared across Mac, Windows, and Android (ARGB).
-    static let hairline = argb(0x282A_1602, 0x2AFF_F4E3)
+    static let hairline = argb(0x281D_1D22, 0x2AFF_FFFF)
     static let glassTop = argb(0xD9FF_FFFF, 0x32FF_FFFF)
     static let glassBottom = argb(0xA6FF_FFFF, 0x16FF_FFFF)
-    static let edgeHigh = argb(0xFFFF_FFFF, 0x66FF_E8C8)
-    static let edgeLow = argb(0x66C9_7A2B, 0x24FF_E8C8)
-    static let blobs = [argb(0xB3FF_8A1F, 0x73FF_7A00), argb(0xCCFF_D23F, 0x40FF_B300), argb(0x80FF_B36B, 0x59C2_410C)]
-    static let lightBlobs = [Color(nsColor: ns(0xB3FF_8A1F)), Color(nsColor: ns(0xCCFF_D23F)), Color(nsColor: ns(0x80FF_B36B))]
-    static let darkBlobs = [Color(nsColor: ns(0x73FF_7A00)), Color(nsColor: ns(0x40FF_B300)), Color(nsColor: ns(0x59C2_410C))]
+    static let edgeHigh = argb(0xFFFF_FFFF, 0x66FF_FFFF)
+    static let edgeLow = argb(0x6680_8080, 0x2480_8080)
+    static var lightBlobs: [Color] { palette.lightBlobs }
+    static var darkBlobs: [Color] { palette.darkBlobs }
     static func solid(_ rgb: UInt32) -> Color { Color(nsColor: ns(0xFF00_0000 | rgb)) }
-    static let accentGradient = LinearGradient(colors: [accent, accentEnd], startPoint: .leading, endPoint: .trailing)
+    static var accentGradient: LinearGradient { LinearGradient(colors: [accent, accentEnd], startPoint: .leading, endPoint: .trailing) }
 
     static let controlRadius: CGFloat = 12
     static let panelRadius: CGFloat = 22
@@ -112,10 +127,9 @@ struct Backdrop: View {
     var body: some View {
         let drift = moving && !reduceMotion
         let dark = colorScheme == .dark
-        let tokens = dark ? ThemeTokens.dark : ThemeTokens.light
         let blobColors = dark ? Theme.darkBlobs : Theme.lightBlobs
         ZStack {
-            LinearGradient(colors: [Theme.solid(tokens.background), Theme.solid(tokens.surface)], startPoint: .top, endPoint: .bottom)
+            LinearGradient(colors: [Theme.backgroundTop, Theme.backgroundBottom], startPoint: .top, endPoint: .bottom)
             // The drift is slow, so 30 fps is plenty and keeps scrolling cheap.
             TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !(drift || coasting))) { context in
                 Canvas { ctx, size in
@@ -135,6 +149,8 @@ struct Backdrop: View {
                     }
                 }
             }
+            // A paused timeline has no next frame; invalidate only its canvas on a palette change.
+            .id(ProfileStore.shared.appearance.accent)
             .id(dark)
             .opacity(glow)
         }
@@ -153,6 +169,13 @@ struct Backdrop: View {
 }
 
 extension View {
+    func immediateProfileColors() -> some View {
+        transaction(value: ProfileStore.shared.appearance.accent) { txn in
+            txn.animation = nil
+            txn.disablesAnimations = true
+        }
+    }
+
     func glass(_ shape: some InsettableShape) -> some View {
         background(LinearGradient(colors: [Theme.glassTop, Theme.glassBottom], startPoint: .top, endPoint: .bottom), in: shape)
             .overlay(shape.strokeBorder(LinearGradient(colors: [Theme.edgeHigh, Theme.edgeLow], startPoint: .top, endPoint: .bottom), lineWidth: 1))

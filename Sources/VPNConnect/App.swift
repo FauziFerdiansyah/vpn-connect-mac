@@ -36,8 +36,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.regular)
         SettingsStore.shared.applyTheme()
         #if DEBUG
+        if ProcessInfo.processInfo.environment["VPN_THEME_SMOKE"] == "1" {
+            guard Bundle.main.bundleIdentifier?.hasSuffix(".snapshot") == true else { exit(2) }
+            Task { await ThemeSmoke.run() }
+            return
+        }
         if let dir = ProcessInfo.processInfo.environment["VPN_UPDATE_SNAPSHOT_DIR"] {
             UpdateSnapshots.render(to: dir)
+            return
+        }
+        if let dir = ProcessInfo.processInfo.environment["VPN_PROFILE_SNAPSHOT_DIR"] {
+            UpdateSnapshots.renderProfiles(to: dir)
             return
         }
         if let dir = ProcessInfo.processInfo.environment["VPN_PANEL_SNAPSHOT_DIR"] {
@@ -136,6 +145,26 @@ enum UpdateSnapshots {
                 save(PopoverView(), dark: dark, name: "panel-disconnected-\(tag)", dir: dir)
             }
         }
+        NSApp.terminate(nil)
+    }
+
+    /// PoC preview: the multi-profile panel plus the settings profile card.
+    static func renderProfiles(to dir: String) {
+        let settings = SettingsStore.shared
+        settings.host = "vpn.contoh.id"; settings.port = "443"; settings.username = "pengguna"
+        settings.profiles.update { $0.name = "Kantor" }
+        let second = settings.profiles.add()
+        settings.profiles.update { $0.host = "vpn.cadangan.id"; $0.port = "1194"; $0.username = "backup" }
+        settings.profiles.select(second.id)
+        VPNController.shared.simulate(phase: .connected, connectedFor: 3725, localIP: "172.27.239.207", samples: (0..<58).map { (500_000.0 * (1 + sin(Double($0) / 4)), 80_000.0) })
+        save(PopoverView(), dark: true, name: "poc-panel-connected", dir: dir)
+        settings.profiles.update { $0.accent = "blue" }
+        save(PopoverView(), dark: true, name: "poc-panel-blue", dir: dir)
+        settings.profiles.update { $0.accent = "" }
+        VPNController.shared.simulate(phase: .disconnected)
+        save(PopoverView(), dark: true, name: "poc-panel-disconnected", dir: dir)
+        settings.profiles.select(settings.profiles.profiles[0].id)
+        save(PopoverView(), dark: true, name: "poc-panel-named", dir: dir)
         NSApp.terminate(nil)
     }
 

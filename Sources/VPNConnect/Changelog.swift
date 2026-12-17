@@ -12,6 +12,15 @@ struct ChangelogEntry {
 /// The app's own release history, embedded so it works offline. Newest first; add an entry at the top on each release.
 enum Changelog {
     static let entries: [ChangelogEntry] = [
+        ChangelogEntry(version: "1.1.0", english: [
+            "Multiple VPN profiles: add servers in Settings > Profile, give each an optional name, and switch between them from the menu bar panel or Settings",
+            "Each profile can pick its own color theme (orange, blue, purple, red, yellow, green, gray) that the whole app follows, and switching applies instantly",
+            "Switching profiles while connected disconnects and reconnects to the chosen profile",
+        ], indonesian: [
+            "Multi profil VPN: tambah server di Pengaturan > Profil, beri nama opsional, dan pindah antar profil dari panel menu bar atau Pengaturan",
+            "Setiap profil bisa memilih warna tema sendiri (oren, biru, ungu, merah, kuning, hijau, abu) yang diikuti seluruh aplikasi, dan perubahannya langsung terlihat",
+            "Pindah profil saat tersambung akan memutus lalu menyambung ke profil yang dipilih",
+        ]),
         ChangelogEntry(version: "1.0.19", english: [
             "Settings and the log warn when the installed OpenVPN is older than 2.7, which cannot apply the VPN DNS, and show the command to update it",
         ], indonesian: [

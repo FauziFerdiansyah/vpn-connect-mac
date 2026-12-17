@@ -115,6 +115,15 @@ final class VPNController: ObservableObject {
         if phase.isActive { disconnect() } else { requestConnect() }
     }
 
+    /// Picks another saved profile. While a session is running, it is taken down first and the new profile
+    /// goes through the same manual-connect gate (the connect lock can ask for Touch ID).
+    func switchProfile(_ id: String) {
+        guard id != settings.profiles.activeID, settings.profiles.profiles.contains(where: { $0.id == id }) else { return }
+        settings.profiles.select(id)
+        guard phase.isActive else { return }
+        disconnect { self.requestConnect() }
+    }
+
     /// A manual connect can ask for Touch ID or the login password first; automatic starts
     /// (app launch, supervisor restarts) skip it so reconnects never stall on a prompt.
     private func requestConnect() {

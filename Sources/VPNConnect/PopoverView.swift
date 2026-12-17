@@ -104,18 +104,20 @@ struct TrafficChart: View {
     private var peak: Double { max(samples.map { max($0.down, $0.up) }.max() ?? 0, 1024) }
 
     var body: some View {
-        VStack(spacing: 6) {
+        let downColor = Theme.downloadTrace
+        return VStack(spacing: 6) {
             TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !sweeping)) { context in
                 let edge = (sweeping ? context.date : samples.last?.time ?? context.date).addingTimeInterval(-ChartMath.delaySecs)
                 ZStack {
-                    chartCanvas(edge: edge)
+                    chartCanvas(edge: edge, downColor: downColor)
                         .mask(LinearGradient(stops: Self.sharpStops, startPoint: .leading, endPoint: .trailing))
-                    chartCanvas(edge: edge)
+                    chartCanvas(edge: edge, downColor: downColor)
                         .blur(radius: 2)
                         .mask(LinearGradient(stops: Self.softStops, startPoint: .leading, endPoint: .trailing))
                 }
                 .frame(height: 96)
             }
+            .id(ProfileStore.shared.appearance.accent)
             HStack {
                 Text(L("60 detik terakhir", "Last 60 seconds"))
                 Spacer()
@@ -143,8 +145,8 @@ struct TrafficChart: View {
         .init(color: .black.opacity(0.75), location: 0.95), .init(color: .clear, location: 1),
     ]
 
-    private func chartCanvas(edge: Date) -> some View {
-        Canvas { ctx, size in
+    private func chartCanvas(edge: Date, downColor: Color) -> some View {
+        Canvas { [upColor = Theme.uploadTrace] ctx, size in
             let width = size.width
             let baseline = (size.height * 0.62).rounded()
             let gap: CGFloat = 1
@@ -157,8 +159,8 @@ struct TrafficChart: View {
             let lineStart = min(max(xOf(ChartMath.position(first.time.addingTimeInterval(-first.period), edge: edge)), 0), width)
             let lineEnd = sweeping ? width : min(max(xOf(ChartMath.position(last.time, edge: edge)), 0), width)
             if lineEnd > lineStart {
-                ctx.fill(Path(CGRect(x: lineStart, y: baseline - gap - line, width: lineEnd - lineStart, height: line)), with: .color(Theme.accentStrong))
-                ctx.fill(Path(CGRect(x: lineStart, y: baseline + gap, width: lineEnd - lineStart, height: line)), with: .color(Theme.inkMuted))
+                ctx.fill(Path(CGRect(x: lineStart, y: baseline - gap - line, width: lineEnd - lineStart, height: line)), with: .color(downColor))
+                ctx.fill(Path(CGRect(x: lineStart, y: baseline + gap, width: lineEnd - lineStart, height: line)), with: .color(upColor))
             }
             let roomDown = baseline - gap - line
             let roomUp = size.height - baseline - gap - line
@@ -177,10 +179,10 @@ struct TrafficChart: View {
                 let down = barHeight(sample.down, room: roomDown, shape: shape)
                 let up = barHeight(sample.up, room: roomUp, shape: shape)
                 if down > 0.5 {
-                    ctx.fill(Path(roundedRect: CGRect(x: x, y: baseline - gap - line - down, width: barWidth, height: down + line), cornerRadius: 1.5), with: .color(Theme.accentStrong))
+                    ctx.fill(Path(roundedRect: CGRect(x: x, y: baseline - gap - line - down, width: barWidth, height: down + line), cornerRadius: 1.5), with: .color(downColor))
                 }
                 if up > 0.5 {
-                    ctx.fill(Path(roundedRect: CGRect(x: x, y: baseline + gap, width: barWidth, height: up + line), cornerRadius: 1.5), with: .color(Theme.inkMuted))
+                    ctx.fill(Path(roundedRect: CGRect(x: x, y: baseline + gap, width: barWidth, height: up + line), cornerRadius: 1.5), with: .color(upColor))
                 }
             }
         }
@@ -190,6 +192,7 @@ struct TrafficChart: View {
 struct PopoverView: View {
     @ObservedObject private var vpn = VPNController.shared
     @ObservedObject private var settings = SettingsStore.shared
+    @ObservedObject private var profiles = ProfileStore.shared
     @ObservedObject private var updater = Updater.shared
     @Environment(\.openWindow) private var openWindow
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -222,6 +225,10 @@ struct PopoverView: View {
                 .help(L("Pengaturan", "Settings"))
             }
             .buttonStyle(GlassButtonStyle())
+
+            if profiles.profiles.count > 1 {
+                profilePicker.padding(.top, 14)
+            }
 
             if let release = updater.available {
                 UpdateCard(release: release)
@@ -277,6 +284,7 @@ struct PopoverView: View {
         .padding(16)
         .frame(width: 360)
         .foregroundStyle(Theme.ink)
+        .tint(Theme.accentStrong)
         .themedBackground(glow: glow, moving: vpn.phase == .connected)
         .overlay {
             if updater.state == .installing {
@@ -289,7 +297,46 @@ struct PopoverView: View {
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: vpn.phase)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: settings.theme)
         .preferredColorScheme(settings.theme.colorScheme)
+        .immediateProfileColors()
         .onExitCommand { NSApp.keyWindow?.close() }
+    }
+
+    private var profilePicker: some View {
+        Menu {
+            ForEach(profiles.profiles) { p in
+                Button { vpn.switchProfile(p.id) } label: {
+                    HStack {
+                        Text(p.displayName)
+                        if p.id == profiles.activeID { Image(systemName: "checkmark") }
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "person.crop.rectangle.stack.fill")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Theme.accentStrong)
+                    .frame(width: 22)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(profiles.active.displayName).font(.callout.weight(.semibold)).foregroundStyle(Theme.ink)
+                    Text(profiles.active.host.isEmpty
+                         ? L("Belum diatur", "Not set")
+                         : (profiles.active.name.isEmpty ? profiles.active.host : "\(profiles.active.username)@\(profiles.active.host):\(profiles.active.port)"))
+                        .font(.caption).foregroundStyle(Theme.inkMuted)
+                }
+                .lineLimit(1)
+                Spacer()
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(Theme.accentStrong)
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 44)
+            .glass(RoundedRectangle(cornerRadius: Theme.panelRadius))
+            .contentShape(RoundedRectangle(cornerRadius: Theme.panelRadius))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(L("Profil VPN", "VPN profile"))
     }
 
     private func openSettings() {
@@ -324,8 +371,8 @@ struct PopoverView: View {
         let last = vpn.phase == .connected ? vpn.series.samples.last : nil
         return VStack(spacing: 12) {
             HStack(spacing: 10) {
-                rate(L("Unduh", "Download"), last?.down, tint: Theme.accentStrong, up: false)
-                rate(L("Unggah", "Upload"), last?.up, tint: Theme.inkMuted, up: true)
+                rate(L("Unduh", "Download"), last?.down, tint: Theme.downloadTrace, up: false)
+                rate(L("Unggah", "Upload"), last?.up, tint: Theme.uploadTrace, up: true)
             }
             .padding(.horizontal, 14)
             if vpn.series.samples.isEmpty {

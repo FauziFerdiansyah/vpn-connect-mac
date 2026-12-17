@@ -116,6 +116,36 @@ final class VPNCoreTests: XCTestCase {
         XCTAssertFalse(args.contains("--auth-user-pass"), "credentials go over the management socket, never a file")
     }
 
+    func testProfileDisplayNameFallsBack() {
+        var p = VPNProfile(id: "1")
+        p.host = "vpn.example.com"
+        XCTAssertEqual(p.displayName, "vpn.example.com")
+        p.username = "someone"
+        XCTAssertEqual(p.displayName, "someone@vpn.example.com")
+        p.name = "Office"
+        XCTAssertEqual(p.displayName, "Office")
+        p.name = ""
+        XCTAssertEqual(p.displayName, "someone@vpn.example.com")
+        let empty = VPNProfile(id: "2")
+        XCTAssertEqual(empty.displayName, "VPN")
+    }
+
+    func testProfileRoundTripsThroughJSON() throws {
+        var p = VPNProfile(id: "a")
+        p.host = "h"; p.port = "1"; p.proto = "udp"; p.profilePath = "/x.ovpn"; p.username = "u"; p.name = "n"
+        p.accent = "blue"
+        let decoded = try JSONDecoder().decode(VPNProfile.self, from: JSONEncoder().encode(p))
+        XCTAssertEqual(decoded, p)
+    }
+
+    func testProfileSavedBeforeColorSelectionKeepsItsIdentity() throws {
+        let data = Data(#"{"id":"a","name":"Office","host":"vpn.example.org","port":"1194","proto":"udp","profilePath":"","username":"tester"}"#.utf8)
+        let profile = try JSONDecoder().decode(VPNProfile.self, from: data)
+        XCTAssertEqual(profile.id, "a")
+        XCTAssertEqual(profile.name, "Office")
+        XCTAssertEqual(profile.accentID, .orange)
+    }
+
     func testDNSHookNeedsOpenVPN27() {
         XCTAssertTrue(openVPNSupportsDNSUpdown(versionOutput: "OpenVPN 2.7.8 aarch64-apple-darwin27.0.0 [SSL (OpenSSL)]\nlibrary versions: OpenSSL 4.1.0"))
         XCTAssertTrue(openVPNSupportsDNSUpdown(versionOutput: "OpenVPN 2.8.0 x86_64-apple-darwin"))
@@ -256,17 +286,28 @@ final class VPNCoreTests: XCTestCase {
     }
 
     func testThemeContrastMeetsWCAG() {
-        for (name, t) in [("light", ThemeTokens.light), ("dark", ThemeTokens.dark)] {
-            for (bgName, bg) in [("background", t.background), ("surface", t.surface)] {
-                XCTAssertGreaterThanOrEqual(contrastRatio(t.ink, bg), 4.5, "\(name) ink on \(bgName)")
-                XCTAssertGreaterThanOrEqual(contrastRatio(t.inkMuted, bg), 4.5, "\(name) inkMuted on \(bgName)")
-                XCTAssertGreaterThanOrEqual(contrastRatio(t.danger, bg), 4.5, "\(name) danger on \(bgName)")
-                XCTAssertGreaterThanOrEqual(contrastRatio(t.trackOff, bg), 3, "\(name) off track on \(bgName)")
-                XCTAssertGreaterThanOrEqual(contrastRatio(t.accentStrong, bg), 3, "\(name) download trace on \(bgName)")
+        for accent in AccentID.allCases {
+            for dark in [false, true] {
+                let t = ThemeTokens.tokens(accent, dark: dark)
+                let name = "\(accent.rawValue) \(dark ? "dark" : "light")"
+                checkContrast(t, name: name)
+                for bg in [t.background, t.surface] {
+                    XCTAssertGreaterThanOrEqual(contrastRatio(accent.downloadTrace(dark: dark), bg), 4.5, "\(name) download bars")
+                }
             }
-            XCTAssertGreaterThanOrEqual(contrastRatio(t.onAccent, t.accent), 4.5, "\(name) text on accent")
-            XCTAssertGreaterThanOrEqual(contrastRatio(t.onAccent, t.accentEnd), 4.5, "\(name) text on accent gradient end")
-            XCTAssertGreaterThanOrEqual(contrastRatio(t.knob, t.trackOff), 3, "\(name) knob on off track")
         }
+    }
+
+    private func checkContrast(_ t: ThemeTokens, name: String) {
+        for (bgName, bg) in [("background", t.background), ("surface", t.surface)] {
+            XCTAssertGreaterThanOrEqual(contrastRatio(t.ink, bg), 4.5, "\(name) ink on \(bgName)")
+            XCTAssertGreaterThanOrEqual(contrastRatio(t.inkMuted, bg), 4.5, "\(name) inkMuted on \(bgName)")
+            XCTAssertGreaterThanOrEqual(contrastRatio(t.danger, bg), 4.5, "\(name) danger on \(bgName)")
+            XCTAssertGreaterThanOrEqual(contrastRatio(t.trackOff, bg), 3, "\(name) off track on \(bgName)")
+            XCTAssertGreaterThanOrEqual(contrastRatio(t.accentStrong, bg), 3, "\(name) download trace on \(bgName)")
+        }
+        XCTAssertGreaterThanOrEqual(contrastRatio(t.onAccent, t.accent), 4.5, "\(name) text on accent")
+        XCTAssertGreaterThanOrEqual(contrastRatio(t.onAccent, t.accentEnd), 4.5, "\(name) text on accent gradient end")
+        XCTAssertGreaterThanOrEqual(contrastRatio(t.knob, t.trackOff), 3, "\(name) knob on off track")
     }
 }

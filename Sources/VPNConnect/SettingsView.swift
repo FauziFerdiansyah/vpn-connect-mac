@@ -20,6 +20,7 @@ struct SettingsView: View {
                     .padding(.bottom, 2)
 
                     if !settings.missing.isEmpty { setupSection }
+                    profileSection
                     SettingsCard(title: L("Bahasa", "Language"), icon: "globe") {
                         SettingsRow(L("Bahasa aplikasi", "App language")) {
                             GlassPicker(options: Array(AppLanguage.allCases), selection: $settings.language) { $0.label }
@@ -82,6 +83,7 @@ struct SettingsView: View {
             .tint(Theme.accentStrong)
             .preferredColorScheme(settings.theme.colorScheme)
             .animation(.easeInOut(duration: 0.25), value: settings.theme)
+            .immediateProfileColors()
             .frame(minWidth: 520, minHeight: 480)
             .onChange(of: settings.logRevealRequests, initial: true) { _, requests in
                 guard requests > 0 else { return }
@@ -113,6 +115,69 @@ struct SettingsView: View {
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
         .glass(RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    private var profileSection: some View {
+        SettingsCard(title: L("Profil", "Profile"), icon: "person.crop.rectangle.stack.fill") {
+            SettingsRow(L("Profil aktif", "Active profile")) {
+                GlassPicker(options: settings.profiles.profiles.map(\.id),
+                            selection: Binding(get: { settings.profiles.activeID }, set: { settings.profiles.select($0) })) { id in
+                    settings.profiles.profiles.first { $0.id == id }?.displayName ?? "VPN"
+                }
+            }
+            SettingsDivider()
+            SettingsRow(L("Nama", "Name")) {
+                TextField("", text: Binding(get: { settings.profiles.active.name },
+                                            set: { name in settings.profiles.update { $0.name = name } }),
+                          prompt: Text(L("opsional, misal: Kantor", "optional, e.g. Office")))
+                    .textFieldStyle(.roundedBorder)
+                    .frame(maxWidth: 260)
+            }
+            SettingsDivider()
+            SettingsRow(L("Warna", "Color")) {
+                HStack(spacing: 8) {
+                    ForEach(AccentID.allCases, id: \.rawValue) { accent in
+                        accentSwatch(accent)
+                    }
+                }
+            }
+            SettingsDivider()
+            HStack(spacing: 10) {
+                Text(L("Kosongkan nama untuk memakai nama pengguna@server. Setiap profil menyimpan server, profil .ovpn, nama pengguna, kata sandi, dan seed TOTP sendiri.",
+                       "Leave the name empty to use username@server. Each profile keeps its own server, .ovpn profile, username, password, and TOTP seed."))
+                    .font(.callout).foregroundStyle(Theme.inkMuted).fixedSize(horizontal: false, vertical: true)
+                Spacer()
+                Button { _ = settings.profiles.add() } label: {
+                    Label(L("Tambah", "Add"), systemImage: "plus")
+                }
+                Button(role: .destructive) { settings.profiles.removeActive() } label: {
+                    Label(L("Hapus", "Delete"), systemImage: "minus")
+                }
+                .disabled(settings.profiles.profiles.count <= 1)
+            }
+        }
+    }
+
+    /// One color dot per accent; the gradient previews what the profile will look like.
+    private func accentSwatch(_ id: AccentID) -> some View {
+        let t = ThemeTokens.tokens(id, dark: false)
+        let current = settings.profiles.active.accentID
+        let names: [(id: String, en: String)] = [("Oren", "Orange"), ("Biru", "Blue"), ("Ungu", "Purple"), ("Merah", "Red"),
+                                                 ("Kuning", "Yellow"), ("Hijau", "Green"), ("Abu", "Gray")]
+        return Button {
+            settings.profiles.update { $0.accent = id == .orange ? "" : id.rawValue }
+        } label: {
+            Circle()
+                .fill(LinearGradient(colors: [Theme.solid(t.accent), Theme.solid(t.accentEnd)],
+                                     startPoint: .topLeading, endPoint: .bottomTrailing))
+                .frame(width: 20, height: 20)
+                .overlay(Circle().strokeBorder(Theme.hairline, lineWidth: 1))
+                .padding(3)
+                .overlay(Circle().strokeBorder(current == id ? Theme.accentStrong : .clear, lineWidth: 2))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(L(names[AccentID.allCases.firstIndex(of: id)!].id, names[AccentID.allCases.firstIndex(of: id)!].en))
+        .accessibilityAddTraits(current == id ? .isSelected : [])
     }
 
     private var serverSection: some View {
@@ -437,6 +502,7 @@ struct BackupSection: View {
             }
         }
         .sheet(item: $mode) { mode in sheet(mode) }
+        .onChange(of: settings.profiles.activeID) { _ in message = nil }
     }
 
     private func reset() {
@@ -455,7 +521,7 @@ struct BackupSection: View {
                          title: export ? L("Ekspor cadangan", "Export backup") : L("Impor cadangan", "Import backup"),
                          subtitle: export
                             ? L("Kunci server, akun, seed TOTP, dan profil .ovpn dengan kata sandi buatan kamu.", "Lock the server, account, TOTP seed, and .ovpn profile with a passphrase you choose.")
-                            : L("Buka berkas .vpnc dari perangkat lain. Pengaturan di Mac ini akan diganti isinya.", "Open a .vpnc file from another device. The settings on this Mac will be replaced."),
+                            : L("Buka berkas .vpnc dari perangkat lain. Profil \"\(settings.profiles.active.displayName)\" akan diganti isinya, tapi namanya dipertahankan.", "Open a .vpnc file from another device. The profile \"\(settings.profiles.active.displayName)\" will be replaced, keeping its name."),
                          close: busy ? nil : { self.mode = nil },
                          primary: busy ? nil : PopupAction(title: export ? L("Ekspor", "Export") : L("Impor", "Import"), enabled: ready) {
                              export ? runExport() : runImport()
@@ -750,7 +816,7 @@ struct BackupProgress: View {
                 ZStack {
                     Circle().fill(Theme.accentGradient).frame(width: 54, height: 54)
                         .shadow(color: Theme.accent.opacity(0.45), radius: 12)
-                    Image(systemName: "checkmark").font(.system(size: 24, weight: .bold)).foregroundStyle(.white)
+                    Image(systemName: "checkmark").font(.system(size: 24, weight: .bold)).foregroundStyle(Theme.onAccent)
                         .shadow(color: .black.opacity(0.25), radius: 1, y: 1)
                 }
                 .scaleEffect(pop ? 1 : 0.4)

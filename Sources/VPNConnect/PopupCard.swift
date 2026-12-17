@@ -25,8 +25,8 @@ struct PopupCard<Content: View>: View {
                     }
                     .padding(.horizontal, 11)
                     .padding(.vertical, 5)
-                    .foregroundStyle(scheme == .dark ? Color(red: 1, green: 0.85, blue: 0.55) : Color(red: 0.42, green: 0.22, blue: 0.02))
-                    .background(Capsule().fill(scheme == .dark ? Theme.accent.opacity(0.22) : Color(red: 1, green: 0.88, blue: 0.62)))
+                    .foregroundStyle(Theme.ink)
+                    .background(Capsule().fill(Theme.accent.opacity(0.22)))
                 }
                 Spacer(minLength: 12)
                 if let close {
@@ -117,15 +117,12 @@ struct PopupAction {
     let action: () -> Void
 }
 
-/// Soft warm wash behind the card: cream to pale yellow in light mode, deep brown in dark mode.
 struct PopupBackground: View {
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         ZStack {
-            LinearGradient(colors: scheme == .dark
-                           ? [Color(red: 0.24, green: 0.16, blue: 0.10), Color(red: 0.15, green: 0.10, blue: 0.07)]
-                           : [Color(red: 0.99, green: 0.97, blue: 0.94), Color(red: 0.97, green: 0.94, blue: 0.88)],
+            LinearGradient(colors: [Theme.backgroundTop, Theme.backgroundBottom],
                            startPoint: .topTrailing, endPoint: .bottomLeading)
             RadialGradient(colors: [Theme.accentEnd.opacity(scheme == .dark ? 0.22 : 0.30), .clear], center: .bottomLeading, startRadius: 0, endRadius: 260)
             RadialGradient(colors: [Theme.accent.opacity(scheme == .dark ? 0.16 : 0.12), .clear], center: .topTrailing, startRadius: 0, endRadius: 220)
@@ -141,10 +138,10 @@ struct PopupButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: 16, weight: .medium))
-            .foregroundStyle(scheme == .dark ? Color.white : Color(red: 0.12, green: 0.08, blue: 0.04))
+            .foregroundStyle(Theme.onAccent)
             .frame(maxWidth: .infinity)
             .frame(height: 50)
-            .background(Capsule().fill(scheme == .dark ? Color.white.opacity(configuration.isPressed ? 0.20 : 0.14) : Color.white.opacity(configuration.isPressed ? 0.8 : 1)))
+            .background(Capsule().fill(Theme.accentGradient))
             .shadow(color: .black.opacity(scheme == .dark ? 0 : 0.06), radius: 6, y: 2)
             .opacity(enabled ? 1 : 0.5)
             .scaleEffect(configuration.isPressed ? 0.98 : 1)
